@@ -6,7 +6,6 @@
 
 import type { DeparturesResponse } from '@bft/core/contract'
 import {
-  cx,
   DayDivider,
   dayDividers,
   EmptyState,
@@ -134,10 +133,11 @@ export function StationBoard({
       {/* The return board's title; the outbound board with a "To" has the same one beside it, 1024 px and wider only. */}
       {returnBoard || to ? (
         <div
-          className={cx(
-            'min-h-11 flex-wrap items-center justify-between gap-x-3',
-            returnBoard ? 'flex' : 'hidden lg:flex',
-          )}
+          className={
+            returnBoard
+              ? 'flex min-h-11 flex-wrap items-center justify-between gap-x-3'
+              : 'hidden min-h-11 flex-wrap items-center justify-between gap-x-3 lg:flex'
+          }
         >
           <h2 className="text-base font-bold text-aqua-text dark:text-ferry-aqua-light">{title}</h2>
           {returnBoard ? alerts : null}

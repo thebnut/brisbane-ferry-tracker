@@ -581,7 +581,7 @@ export interface SeededQuery {
  * OFFLINE and never LIVE (its rows stay the seed's, as Scheduled). Pass the board's liveState: an offline board
  * (offline browser, a copy from the service worker, a cached page's seed: R2-T7, R6-B1) is never pending. Once the
  * board has an answer of its own (dataUpdatedAt), or its request failed (failureCount, errorUpdateCount), it is judged
- * as usual. Bounded by trackedFetch: a request unanswered after LIVE_REQUEST_TIMEOUT_MS fails and reports offline.
+ * as usual. Bounded by trackedFetch: a request unanswered after LIVE_REQUEST_TIMEOUT_MS fails and reports live data delayed.
  * Server and hydration renders hold the seed with dataUpdatedAt 0 too, so the HTML says the same.
  */
 export function awaitingSeedAnswer(q: SeededQuery, state: LiveState): boolean {
@@ -833,7 +833,7 @@ const cacheCopies = new WeakSet<object>()
 /**
  * Each app's JSON reader calls this with the response and its parsed body, so the body itself says it is a cached
  * copy. A board must decide from its own response, never from the connection flag at the moment it checks: between
- * a cached answer (which reports offline) and that check, another request reaching the network (alerts every 60 s,
+ * a cached answer (which reports live data delayed) and that check, another request reaching the network (alerts every 60 s,
  * on the same tick as the 15 s poll) or an `online` event can clear the flag, and the old body was then shown as
  * live data: "Live times delayed", its old "Updated" time, and its departed rows gone (R6-B1).
  */
@@ -859,7 +859,7 @@ export interface Received {
 
 /**
  * Is a freshly fetched body a network answer a board may show as such? Not when the service worker served it from its
- * cache, and not while the connection is down.
+ * cache, and not while live calls aren't getting through (isOnline).
  */
 export function isNetworkAnswer(body: unknown): boolean {
   return !(typeof body === 'object' && body !== null && cacheCopies.has(body)) && isOnline()
@@ -1080,7 +1080,7 @@ export const markCachedData = {
  * its cache, markCachedData), under a worker known to rewrite it (`trusted`). A worker from an older build doesn't,
  * so under it, until the new one takes over (at once: skipWaiting, clientsClaim), nothing is stamped (Codex r2).
  * Anything else, including live data without `via`, is an offline copy (OfflineCopy.offline: the offline timetable
- * until a network answer replaces it), and the connection is reported down, as for a /v1 answer from the cache. A
+ * until a network answer replaces it), and live data is reported delayed, as for a /v1 answer from the cache. A
  * network answer reports it back up: the connection flag is never what decides (Codex r1). No server time is compared
  * with another: a page Worker's and the API's clocks needn't agree (Codex r2).
  */
