@@ -61,7 +61,7 @@ import {
   tripStopName,
 } from '../lib/terminals.ts'
 import { fetchTrip, isGone, useTrip } from '../lib/trip-queries.ts'
-import { useNow, useOnline } from '../lib/useNow.ts'
+import { useConnectivity, useNow, useOnline } from '../lib/useNow.ts'
 import type { Route } from './+types/trip'
 
 const TRIP_RE = /^.+@\d{8}$/
@@ -135,6 +135,7 @@ export default function TripPage({ loaderData }: Route.ComponentProps) {
   const q = useTrip(fetcher, mode, key, loaderData.trip)
   const now = useNow(renderedAt, 5_000)
   const online = useOnline()
+  const conn = useConnectivity()
   const page = usePageCheck()
   const gone = loaderData.gone || isGone(q.error)
   // Offline, or data too old to call live: the timetable only (no live words, GPS, vessel or position).
@@ -155,8 +156,12 @@ export default function TripPage({ loaderData }: Route.ComponentProps) {
     <>
       {!online ? (
         <OfflineBanner
-          kind="offline"
-          detail="Showing the last update. Live times resume when you're back online."
+          kind={conn === 'offline' ? 'offline' : 'delayed'}
+          detail={
+            conn === 'offline'
+              ? "Showing the last update. Live times resume when you're back online."
+              : 'Showing the last update. Live times are slow to load; retrying.'
+          }
         />
       ) : null}
       {online && state != null && state !== 'offline' && !pending ? <OfflineBanner kind={state} /> : null}

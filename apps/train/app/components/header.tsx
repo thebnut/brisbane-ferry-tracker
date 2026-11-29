@@ -6,7 +6,7 @@
 import { AppHeader, ConnectingPill, LivePill, SettingsPill, StatusStrip } from '@bft/ui'
 import emblem from '@bft/ui/assets/emblem-train.svg?url'
 import { createContext, type MouseEvent, type ReactNode } from 'react'
-import { useOnline } from '../lib/useNow.ts'
+import { useConnectivity } from '../lib/useNow.ts'
 import { DesktopNav } from './nav.tsx'
 
 export interface LiveProps {
@@ -33,16 +33,19 @@ export function SiteHeader({
   /** The parent page, for a back link. */
   back?: { href: string; label: string; onClick?: (e: MouseEvent<HTMLAnchorElement>) => void }
 }) {
-  const online = useOnline()
+  const conn = useConnectivity()
   return (
     <AppHeader mode="train" logoSrc={emblem}>
       {active != null ? <DesktopNav active={active} /> : null}
       {onSettings ? <SettingsPill onClick={onSettings} compact /> : null}
-      {/* BrisbaneTransit's connectionState: offline wins; then "Connecting…" while the page waits for its first answer
+      {/* BrisbaneTransit's connectionState: OFFLINE (no connection) wins, then DELAYED (online, live calls failing);
+          then "Connecting…" while the page waits for its first answer
           (a loader that timed out at SSR, a board not yet answered); a page with no live data of its own (no `live`,
           or Shell's `idle`) claims nothing. */}
-      {!online ? (
+      {conn === 'offline' ? (
         <LivePill live={false} offline />
+      ) : conn === 'delayed' && (pending || live !== undefined) ? (
+        <LivePill live={false} delayed />
       ) : pending ? (
         <ConnectingPill />
       ) : live === undefined || idle ? null : (

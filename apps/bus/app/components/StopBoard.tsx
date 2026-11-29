@@ -11,8 +11,10 @@ import {
   formatClock,
   type LinkRenderer,
   MoreButton,
+  noLiveLabel,
   RouteTile,
   routeTileVariant,
+  useConnectivity,
   useKept,
 } from '@bft/ui'
 import emblem from '@bft/ui/assets/emblem-bus.svg?url'
@@ -114,6 +116,7 @@ export function DepartureList({
   renderLink = rowLink,
 }: DepartureListProps) {
   const [expanded, setExpanded] = useKept<boolean>(`more:${stopId}`, false)
+  const conn = useConnectivity()
   if (!data) {
     if (isError)
       return (
@@ -136,14 +139,15 @@ export function DepartureList({
       >
         <img src={emblem} alt="" width={96} height={96} className="opacity-90" />
         <h2 className="text-xl font-extrabold">
+          {noLiveLabel(conn)}:{' '}
           {routes?.size
-            ? 'Offline: no saved times for this route'
+            ? 'no saved times for this route'
             : saved || copyRanOut
-              ? 'Offline: no more times in the saved timetable'
-              : 'Offline: no saved timetable for this stop'}
+              ? 'no more times in the saved timetable'
+              : 'no saved timetable for this stop'}
         </h2>
         <p className="text-sm text-sched-text">
-          Buses may still be running. Times come back when you reconnect.
+          Buses may still be running. Times come back when live data gets through.
           {saved ? null : ' Save this stop to keep its timetable for offline use.'}
         </p>
       </div>

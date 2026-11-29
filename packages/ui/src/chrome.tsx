@@ -116,32 +116,44 @@ export function SettingsPill({ onClick, compact = false }: SettingsPillProps) {
 }
 
 export interface LivePillProps {
-  /** false: not live, the muted SCHEDULED (online) or OFFLINE (`offline`) state instead of the glowing LIVE pill. */
+  /** false: not live, the muted SCHEDULED (online), DELAYED (`delayed`) or OFFLINE (`offline`) state instead of LIVE. */
   live?: boolean
   /**
-   * The device has no connection (useOnline false): OFFLINE. Only then: an answer that isn't live while online (an API
-   * error, a stale or unavailable feed) is SCHEDULED, a neutral pill, since riders read OFFLINE as "the site is down".
+   * The device has no connection (connectivity 'offline'): OFFLINE. Only then: an answer that isn't live while online
+   * (an API error, a stale or unavailable feed) is SCHEDULED, a neutral pill, since riders read OFFLINE as "the site is
+   * down".
    */
   offline?: boolean
+  /** Online, but live calls are failing or slow (connectivity 'delayed'): DELAYED, amber, never the OFFLINE red. */
+  delayed?: boolean
 }
 
-export function LivePill({ live = true, offline = false }: LivePillProps) {
-  return live && !offline ? (
+export function LivePill({ live = true, offline = false, delayed = false }: LivePillProps) {
+  if (live && !offline && !delayed)
+    return (
+      <span
+        data-live-claim=""
+        className="rounded-full bg-ferry-orange-aa px-3 py-1.5 text-xs font-bold text-white shadow-live motion-safe:animate-glow"
+      >
+        LIVE
+      </span>
+    )
+  const state = offline ? 'offline' : delayed ? 'delayed' : 'scheduled'
+  return (
     <span
-      data-live-claim=""
-      className="rounded-full bg-ferry-orange-aa px-3 py-1.5 text-xs font-bold text-white shadow-live motion-safe:animate-glow"
+      data-connection={state}
+      className={cx(
+        'rounded-full px-3 py-1.5 text-xs font-bold',
+        state === 'delayed' ? DELAYED_PILL : 'bg-sched-bg text-sched-text',
+      )}
     >
-      LIVE
-    </span>
-  ) : (
-    <span
-      data-connection={offline ? 'offline' : 'scheduled'}
-      className="rounded-full bg-sched-bg px-3 py-1.5 text-xs font-bold text-sched-text"
-    >
-      {offline ? 'OFFLINE' : 'SCHEDULED'}
+      {state.toUpperCase()}
     </span>
   )
 }
+
+/** The DELAYED pill's colours: amber (AA on its own background, 7:1), not the grey of SCHEDULED or OFFLINE's red. */
+export const DELAYED_PILL = 'bg-[#FFEDD5] text-[#9A3412] dark:bg-[#431407] dark:text-[#FED7AA]'
 
 /**
  * No answer yet and nothing has failed: neither LIVE nor OFFLINE (BrisbaneTransit's "Connecting…", THE-118). It never

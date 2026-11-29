@@ -20,6 +20,7 @@ import {
 } from '@bft/ui'
 import {
   isNetworkAnswer,
+  noLiveLabel,
   type OfflineCopy,
   retryWhenBack,
   useDisconnects,
@@ -35,7 +36,7 @@ import { MODE_BASES } from '../lib/modes.ts'
 import { asOffline, useApi, useSavedDepartures } from '../lib/queries.ts'
 import { readSavedItems, type SavedItem } from '../lib/saved.ts'
 import { applyPrefs, cleanLabel, LABEL_MAX, readPrefs, writePrefs } from '../lib/saved-prefs.ts'
-import { useNow, useOnline } from '../lib/useNow.ts'
+import { useConnectivity, useNow, useOnline } from '../lib/useNow.ts'
 import type { Route } from './+types/saved'
 
 export function loader() {
@@ -279,6 +280,7 @@ function SavedList({
   Row?: ComponentType<{ item: SavedItem; children: ReactNode }>
 }) {
   const page = usePageCheck()
+  const conn = useConnectivity()
   // Not live (offline, a cached copy, or data generated over a minute ago): never show the last live estimates;
   // timetable rows from the device's copies instead.
   const models = items.map((it, i) => {
@@ -304,7 +306,7 @@ function SavedList({
               ? null
               : online
                 ? 'No more departures today.'
-                : 'Offline: no saved timetable with times to come.'
+                : `${noLiveLabel(conn)}: no saved timetable with times to come.`
         const card = (
           <SavedTripCard
             key={it.id}
@@ -392,6 +394,7 @@ export function useReachedNetwork(needed: boolean): boolean {
 export default function Saved({ loaderData }: Route.ComponentProps) {
   const now = useNow(loaderData.renderedAt)
   const online = useOnline()
+  const conn = useConnectivity()
   // localStorage is client-only: read after hydration (the server renders the Ask box and an empty list), in the
   // visitor's own order and names in the same step, so the list never shows in another order first.
   const [items, setItems] = useState<SavedItem[] | null>(null)
@@ -470,11 +473,13 @@ export default function Saved({ loaderData }: Route.ComponentProps) {
             served from the device's copy until a card has one (R7-T1). */}
         {!online || unconfirmed || qs.some((q) => q.data?.offline) ? (
           <OfflineBanner
-            kind="offline"
+            kind={conn === 'offline' ? 'offline' : 'delayed'}
             detail={
               items?.length === 0
-                ? 'Nothing is in My Transit on this device yet. Live times return once you are back online.'
-                : 'Showing saved timetables. No live times.'
+                ? 'Nothing is in My Transit on this device yet. Live times return once they get through.'
+                : conn === 'offline'
+                  ? 'Showing saved timetables. No live times.'
+                  : undefined
             }
           />
         ) : null}

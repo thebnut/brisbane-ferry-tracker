@@ -15,4 +15,4 @@ export function useNow(initialMs: number, intervalMs: number): number {
 }
 
 /** Online as state (true during SSR): navigator.onLine plus whether API calls reach the network (@bft/ui). */
-export { useOnline } from '@bft/ui/connectivity'
+export { useConnectivity, useOnline } from '@bft/ui/connectivity'

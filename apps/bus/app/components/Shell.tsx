@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { at, BASE } from '../lib/base.ts'
 import { ATTRIBUTION } from '../lib/seo.ts'
-import { useOnline } from '../lib/useNow.ts'
+import { useConnectivity, useOnline } from '../lib/useNow.ts'
 
 /** rtState / connectivity banner (B-States offline and error panels share these words). */
 export function DataBanner({
@@ -22,6 +22,7 @@ export function DataBanner({
   generation?: string | null
 }) {
   const online = useOnline()
+  const conn = useConnectivity()
   const demo = generation?.startsWith('fixture-') ? (
     <p
       data-banner="demo"
@@ -36,8 +37,8 @@ export function DataBanner({
   if (!online || offline)
     rt = (
       <OfflineBanner
-        kind="offline"
-        detail={hasData ? 'Showing timetable times. No live times.' : undefined}
+        kind={conn === 'offline' ? 'offline' : 'delayed'}
+        detail={hasData && conn === 'offline' ? 'Showing timetable times. No live times.' : undefined}
       />
     )
   else if (rtState === 'unavailable' || rtState === 'stale' || rtState === 'reloading')

@@ -16,7 +16,7 @@ import {
 import emblem from '@bft/ui/assets/emblem-bus.svg?url'
 import { sourceTimeS, usePageCheck } from '@bft/ui/connectivity'
 import { lazy, type MouseEvent, type ReactNode, Suspense, useState } from 'react'
-import { useOnline } from '../lib/useNow.ts'
+import { useConnectivity } from '../lib/useNow.ts'
 
 export interface LiveProps {
   /** Is the page's data live? Undefined: a page without live data. */
@@ -38,7 +38,7 @@ export function SiteHeader({
   back?: { href: string; label: string; onClick?: (e: MouseEvent<HTMLAnchorElement>) => void }
 }) {
   const [settings, setSettings] = useState<boolean | null>(null)
-  const online = useOnline()
+  const conn = useConnectivity()
   return (
     <>
       <AppHeader mode="bus" logoSrc={emblem}>
@@ -49,11 +49,13 @@ export function SiteHeader({
         <span className="hidden md:inline">
           <SettingsPill onClick={() => setSettings(true)} />
         </span>
-        {/* Never LIVE while offline, whatever the page's data says. Then "Connecting…" while the page waits for its
+        {/* Never LIVE while offline or delayed, whatever the page's data says. Then "Connecting…" while the page waits for its
             first answer (R32-RT1: or a non-live seed's own answer). A page with no live data of its own claims nothing
             while online, as BrisbaneTransit's connectionState. */}
-        {!online ? (
+        {conn === 'offline' ? (
           <LivePill live={false} offline />
+        ) : conn === 'delayed' && (pending || live !== undefined) ? (
+          <LivePill live={false} delayed />
         ) : pending ? (
           <ConnectingPill />
         ) : live === undefined ? null : (

@@ -29,6 +29,7 @@ import {
   type LiveState,
   pagePending,
   type SeededQuery,
+  shownState,
   sourceTimeS,
   usePageCheck,
 } from '@bft/ui/connectivity'
@@ -56,7 +57,7 @@ import {
   terminalById,
   tripHref,
 } from '../lib/terminals.ts'
-import { useNow, useOnline } from '../lib/useNow.ts'
+import { useConnectivity, useNow, useOnline } from '../lib/useNow.ts'
 import type BoardAlerts from './BoardAlerts.tsx'
 import { DepartureList } from './DepartureList.tsx'
 import type FerryStar from './FerryStar.tsx'
@@ -171,6 +172,7 @@ export function FerryBoards({
   }
   const now = useNow(renderedAt, 5_000)
   const online = useOnline()
+  const conn = useConnectivity()
   const fetcher = useFetcher(mode)
 
   // After hydration: session "Depart from", fixture cookie. A first visit gets the onboarding prompt (P4, its own lazy
@@ -347,7 +349,7 @@ export function FerryBoards({
             pending={pending}
           />
 
-          {state && !pending ? <OfflineBanner kind={state} /> : null}
+          {state && !pending ? <OfflineBanner kind={shownState(state, conn)} /> : null}
 
           {mode.fixtures ? (
             <p

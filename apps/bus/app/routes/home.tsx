@@ -7,7 +7,7 @@
 
 import type { DeparturesResponse } from '@bft/core/contract'
 import { cardFailedText, Icon, isMissingStop, SavedTripCard, useGeolocation } from '@bft/ui'
-import { asSeed, awaitingSeedAnswer, usePageCheck, VIA_NETWORK } from '@bft/ui/connectivity'
+import { asSeed, awaitingSeedAnswer, noLiveLabel, usePageCheck, VIA_NETWORK } from '@bft/ui/connectivity'
 import {
   AboutTimes,
   CHIP,
@@ -37,7 +37,7 @@ import { HOME_META, pageMeta, SITE_URL } from '../lib/seo.ts'
 import { loaderEnv, settle } from '../lib/server.server.ts'
 import { stopHref } from '../lib/stops.ts'
 import { type SavedStop, savedFromCookie, useSavedStops } from '../lib/storage.ts'
-import { useNow, useOnline } from '../lib/useNow.ts'
+import { useConnectivity, useNow, useOnline } from '../lib/useNow.ts'
 import type { Route } from './+types/home'
 
 // Only once the position is known.
@@ -96,6 +96,7 @@ function StopCard({
   nowMs: number
 }) {
   const online = useOnline()
+  const conn = useConnectivity()
   const { data, state } = liveView(stop.id, q.data, nowMs, online, usePageCheck())
   const card = homeCard('bus', data, nowMs, stop.name || data?.stop.name || `Stop ${stop.id}`, stop.id)
   // No data is never live; a non-live seed whose own refetch is still out waits (R32-RT1). LIVE only over a live row
@@ -127,7 +128,7 @@ function StopCard({
             : card.time
               ? null
               : state === 'offline'
-                ? 'Offline: no more times in the saved timetable.'
+                ? `${noLiveLabel(conn)}: no more times in the saved timetable.`
                 : 'No buses due.'
       }
       loading={!data && !q.isError}

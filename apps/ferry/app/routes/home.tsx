@@ -8,7 +8,15 @@
  * decides (HomeSaved.tsx, with the favourites' code).
  */
 import type { DeparturesResponse } from '@bft/core/contract'
-import { DemoExitLink, Icon, OfflineBanner, useFixtureCookie, useGeolocation } from '@bft/ui'
+import {
+  DemoExitLink,
+  Icon,
+  OfflineBanner,
+  shownState,
+  useConnectivity,
+  useFixtureCookie,
+  useGeolocation,
+} from '@bft/ui'
 import { asSeed, awaitingSeedAnswer, usePageCheck, VIA_NETWORK } from '@bft/ui/connectivity'
 import {
   AboutTimes,
@@ -132,9 +140,10 @@ function Headline({
   pending: boolean
 }) {
   const { card, href, empty, loading, state } = useTripCard(trip, initial, nowMs, mode)
+  const conn = useConnectivity()
   return (
     <>
-      {state && !pending ? <OfflineBanner kind={state} /> : null}
+      {state && !pending ? <OfflineBanner kind={shownState(state, conn)} /> : null}
       <HeadlineCard
         mode="ferry"
         card={card}

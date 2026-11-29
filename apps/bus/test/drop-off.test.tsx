@@ -3,7 +3,7 @@
 import type { DeparturesResponse } from '@bft/core/contract'
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DepartureList } from '../app/components/StopBoard.tsx'
 
 const NOW = Date.UTC(2026, 9, 18, 12, 40)
@@ -86,7 +86,7 @@ describe('offline empty boards (Codex review)', () => {
         vehicleId: null,
       },
     ]
-    render(
+    const board = (
       <MemoryRouter>
         <DepartureList
           stopId="1882"
@@ -98,11 +98,20 @@ describe('offline empty boards (Codex review)', () => {
           routes={new Set(['199'])}
           offline
         />
-      </MemoryRouter>,
+      </MemoryRouter>
     )
+    // The device online (live calls failing): "Live data delayed", never "Offline" (29 Nov 2026).
+    const { unmount } = render(board)
+    expect(
+      screen.getByRole('heading', { name: 'Live data delayed: no saved times for this route' }),
+    ).toBeInTheDocument()
+    unmount()
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    render(board)
     expect(
       screen.getByRole('heading', { name: 'Offline: no saved times for this route' }),
     ).toBeInTheDocument()
     expect(screen.queryByText(/today or tomorrow/)).toBeNull()
+    onLine.mockRestore()
   })
 })

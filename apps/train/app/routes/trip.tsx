@@ -52,7 +52,7 @@ import { boardHref, lineFor, stationByKey, stationKeyOfStop } from '../lib/netwo
 import { useFetcher, useTrip } from '../lib/queries.ts'
 import { loaderEnv, settle, siteInfo } from '../lib/server.server.ts'
 import { buildTimeline, stopPlatform, vehicleStatusText } from '../lib/trip.ts'
-import { useNow, useOnline } from '../lib/useNow.ts'
+import { useConnectivity, useNow, useOnline } from '../lib/useNow.ts'
 import { useTripSocket } from '../lib/useTripSocket.ts'
 import type { loader as rootLoader } from '../root.tsx'
 import type { Route } from './+types/trip'
@@ -126,6 +126,7 @@ export default function TripPage({ loaderData }: Route.ComponentProps) {
   const q = useTrip(fetcher, mode, key, loaderData.trip, !socket.connected)
   const nowMs = useNow(renderedAt, 1000)
   const online = useOnline()
+  const conn = useConnectivity()
   const gone = loaderData.gone || (q.error instanceof ApiError && q.error.status === 404)
   // Offline, or data too old to call live: the timetable only (no live words, GPS, estimates or position).
   const raw = gone ? null : (q.data ?? loaderData.trip)
@@ -166,8 +167,12 @@ export default function TripPage({ loaderData }: Route.ComponentProps) {
       )}
       {!online ? (
         <OfflineBanner
-          kind="offline"
-          detail="Showing the last update. Live positions resume when you're back online."
+          kind={conn === 'offline' ? 'offline' : 'delayed'}
+          detail={
+            conn === 'offline'
+              ? "Showing the last update. Live positions resume when you're back online."
+              : 'Showing the last update. Live positions are slow to load; retrying.'
+          }
         />
       ) : null}
       {online && state != null && state !== 'offline' && !waiting ? <OfflineBanner kind={state} /> : null}

@@ -32,8 +32,11 @@ export function StatusLine({
   const words =
     state === 'connecting'
       ? 'Connecting…'
-      : // "Live", "Scheduled" (online, not live) or "Offline" (no connection).
-        [state && state[0]?.toUpperCase() + state.slice(1), detail].filter(Boolean).join(' · ')
+      : state === 'delayed'
+        ? // Online, live calls failing or slow: the rows are timetable times (the age of the last answer says nothing).
+          'Live data delayed · showing timetable'
+        : // "Live", "Scheduled" (online, not live) or "Offline" (no connection).
+          [state && state[0]?.toUpperCase() + state.slice(1), detail].filter(Boolean).join(' · ')
   if (!words && !children) return null
   const Line = onRefresh ? 'button' : 'p'
   return (

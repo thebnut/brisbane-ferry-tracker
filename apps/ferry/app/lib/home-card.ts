@@ -4,13 +4,13 @@
  */
 import type { DeparturesResponse } from '@bft/core/contract'
 import { cardFailedText, isMissingStop } from '@bft/ui'
-import { awaitingSeedAnswer, type LiveState, usePageCheck } from '@bft/ui/connectivity'
+import { awaitingSeedAnswer, type LiveState, noLiveLabel, usePageCheck } from '@bft/ui/connectivity'
 import { type HomeCard, homeCard, useReportLive } from '@bft/ui/mode-home'
 import { boardState, visibleRows } from './departures.ts'
 import { cleanStopName } from './names.ts'
 import { type DataMode, useDepartures, useFetcher } from './queries.ts'
 import { boardHref, terminalById } from './terminals.ts'
-import { useOnline } from './useNow.ts'
+import { useConnectivity, useOnline } from './useNow.ts'
 
 export interface Trip {
   from: string
@@ -32,6 +32,7 @@ export function useTripCard(
   const fetcher = useFetcher(mode)
   const q = useDepartures(fetcher, mode, trip.from, trip.to ?? '', null, initial, true, CARD_ROWS)
   const online = useOnline()
+  const conn = useConnectivity()
   const page = usePageCheck()
   const state = boardState(q.data, !online, nowMs, page)
   const data = q.data && { ...q.data, departures: visibleRows(q.data.departures, state, nowMs) }
@@ -58,7 +59,7 @@ export function useTripCard(
         : card.time
           ? null
           : state === 'offline'
-            ? 'Offline: no saved timetable with times to come.'
+            ? `${noLiveLabel(conn)}: no saved timetable with times to come.`
             : 'No more departures today.',
   }
 }
