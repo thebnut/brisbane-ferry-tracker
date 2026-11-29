@@ -97,7 +97,7 @@ test.describe('phone width 360 px while offline', () => {
 })
 
 test.describe('offline (F3)', () => {
-  test('requests failing while the browser still says online: the banner shows at once, no LIVE', async ({
+  test('requests failing while the browser still says online: the delayed banner shows at once, no LIVE, never OFFLINE', async ({
     page,
     context,
   }) => {
@@ -113,13 +113,15 @@ test.describe('offline (F3)', () => {
     // context.route also covers the service worker's own network requests.
     await context.route('**/v1/**', (route) => route.abort('internetdisconnected'))
     await page.getByRole('button', { name: 'Refresh' }).click()
-    await expect(page.getByText('Offline · scheduled')).toBeVisible({ timeout: 3_000 })
+    // The device is online: "Live data delayed" and DELAYED, never OFFLINE (29 Nov 2026).
+    await expect(page.getByText('Live data delayed · showing timetable')).toBeVisible({ timeout: 3_000 })
     await expect(board.locator('[data-dot=live]')).toHaveCount(0)
-    await expect(page.getByText('OFFLINE', { exact: true })).toBeVisible()
+    await expect(page.getByText('DELAYED', { exact: true })).toBeVisible()
+    await expect(page.getByText('OFFLINE', { exact: true })).toHaveCount(0)
     // Back: the next successful request clears it.
     await context.unroute('**/v1/**')
     await page.getByRole('button', { name: 'Refresh' }).click()
-    await expect(page.getByText('Offline · scheduled')).toBeHidden()
+    await expect(page.getByText('Live data delayed · showing timetable')).toBeHidden()
     await expect(board.locator('[data-dot=live]').first()).toBeVisible()
   })
 

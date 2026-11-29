@@ -80,7 +80,7 @@ test.describe('location granted', () => {
     expect(await seen()).toEqual(['connecting', 'live'])
   })
 
-  test('every stop failing: Connecting… until the failures are in, then OFFLINE; never OFFLINE before', async ({
+  test('every stop failing (the device online): Connecting… until the failures are in, then DELAYED; never OFFLINE', async ({
     page,
     context,
   }) => {
@@ -100,9 +100,9 @@ test.describe('location granted', () => {
     await page.waitForTimeout(1_000)
     expect(await seen()).toEqual(['connecting'])
     fail()
-    await expect(page.locator('header [data-connection="offline"]').first()).toHaveText('OFFLINE', {
+    await expect(page.locator('header [data-connection="delayed"]').first()).toHaveText('DELAYED', {
       timeout: 15_000,
     })
-    expect(await seen()).toEqual(['connecting', 'offline'])
+    expect(await seen()).toEqual(['connecting', 'delayed'])
   })
 })

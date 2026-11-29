@@ -31,16 +31,20 @@ export function TripPlaces({
   const label =
     'block text-xs font-semibold tracking-[0.06em] text-sched-text uppercase dark:text-night-text/70'
   return (
-    <div className="flex items-center gap-2 text-base font-normal">
+    <div data-trip-places="" className="flex items-center gap-2 text-base font-normal">
       <Tag className="sr-only">
         From {from} to {to}
       </Tag>
-      <span aria-hidden="true" className="flex shrink-0 flex-col items-center self-stretch py-2">
+      <span
+        data-trip-line=""
+        aria-hidden="true"
+        className="flex shrink-0 flex-col items-center self-stretch py-2"
+      >
         <span className="size-3 rounded-full border-[3px] border-aqua-text dark:border-ferry-aqua-light" />
         <span className="w-0.5 flex-1 bg-aqua-text/40 dark:bg-ferry-aqua-light/40" />
         <span className="size-3 rounded-full bg-ferry-orange" />
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <span data-trip-stack="" className="flex min-w-0 flex-1 flex-col gap-1">
         <span data-trip-place="from" aria-hidden="true">
           <span className={label}>From</span>
           <span className="block text-xl leading-tight font-extrabold [overflow-wrap:anywhere]">{from}</span>

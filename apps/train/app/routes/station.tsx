@@ -311,7 +311,8 @@ function StationBoardPage({
     // No outbound answer from the loader (it timed out), or a non-live one: BrisbaneTransit says "Connecting…", not
     // LIVE or OFFLINE (THE-118, R32-RT1).
     <Shell active="stations" live={seeded} pending={!outbound || waits}>
-      <div className="board-grid">
+      {/* With a "To", 1024 px and wider: the route bar across the top, the two boards side by side (board-trip). */}
+      <div className={to ? 'board-grid board-trip' : 'board-grid'}>
         <div className="board-column" data-board-column="">
           <BoardHeader
             kicker={to ? 'Your trip · Direct train' : 'Departures from'}
@@ -382,7 +383,7 @@ function StationBoardPage({
           />
         </div>
         {/* The panel (1024 px and wider): the open trip, else the return board, else the station's map. */}
-        <div className="board-panel" data-panel="">
+        <div className="board-panel" data-panel="" data-open={open ? '' : undefined}>
           {open ? (
             <Suspense fallback={null}>
               <TripPanelHost

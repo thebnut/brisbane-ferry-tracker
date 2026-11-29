@@ -208,6 +208,9 @@ export function offlinePage({
   ].join('')
 }
 
+/** The service worker's wait for a live (/v1) answer before it falls back to its cache. */
+export const LIVE_NETWORK_TIMEOUT_S = 10
+
 export function startServiceWorker(config: ServiceWorkerConfig): void {
   const sw = self as unknown as SwScope
   void sw.skipWaiting()
@@ -279,7 +282,10 @@ export function startServiceWorker(config: ServiceWorkerConfig): void {
     ({ url }) => config.live.match.test(url.pathname),
     new NetworkFirst({
       cacheName: config.live.cacheName,
-      networkTimeoutSeconds: 4,
+      // Longer than the page's own LIVE_REQUEST_TIMEOUT_MS (8 s): a slow but working network ends in the page's
+      // timeout ("Live data delayed"), and only a network that fails gives the page this cache's copy. At 4 s every
+      // slow answer became a cached copy (29 Nov 2026: OFFLINE on a desktop that was online).
+      networkTimeoutSeconds: LIVE_NETWORK_TIMEOUT_S,
       // Responses served from this cache are marked so the page shows them as offline, not live.
       plugins: [expire(config.live), markCacheHits, waitForCleanup],
     }),

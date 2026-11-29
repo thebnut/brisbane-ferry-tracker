@@ -145,7 +145,7 @@ async function holdDepartures(context: BrowserContext, page: Page, glob: string)
     const seen: Record<string, number> = {}
     ;(window as unknown as { __seen: Record<string, number> }).__seen = seen
     new MutationObserver(() => {
-      for (const s of ['live', 'offline', 'scheduled'])
+      for (const s of ['live', 'offline', 'scheduled', 'delayed'])
         if (!(s in seen) && document.querySelector(`header [data-connection="${s}"]`))
           seen[s] = performance.now()
     }).observe(document, { subtree: true, childList: true, attributes: true })
@@ -160,7 +160,7 @@ async function watchStates(page: Page) {
     const seen: Record<string, number> = {}
     ;(window as unknown as { __states: Record<string, number> }).__states = seen
     new MutationObserver(() => {
-      for (const s of ['live', 'offline', 'scheduled'])
+      for (const s of ['live', 'offline', 'scheduled', 'delayed'])
         if (!(s in seen) && document.querySelector(`header [data-connection="${s}"]`))
           seen[s] = performance.now()
     }).observe(document, { subtree: true, childList: true, attributes: true })
@@ -248,7 +248,7 @@ function connectionTests() {
       expect(Object.keys(await seen())).toEqual(['scheduled'])
     })
 
-    test(`${home.name}: Connecting… → OFFLINE when the request can't reach the network`, async ({
+    test(`${home.name}: Connecting… → DELAYED (never OFFLINE) when a request fails while the device is online`, async ({
       page,
       context,
     }) => {
@@ -261,8 +261,14 @@ function connectionTests() {
       await expect(page.locator('header [data-connection]')).toHaveText('Connecting…')
       expect(await seen()).toEqual({})
       release('abort')
-      await expect(page.locator('header [data-connection="offline"]')).toHaveText('OFFLINE')
-      expect(Object.keys(await seen())).toEqual(['offline'])
+      // One failed request is not an offline device (29 Nov 2026): DELAYED, amber, retrying.
+      await expect(page.locator('header [data-connection="delayed"]')).toHaveText('DELAYED')
+      // Never OFFLINE or LIVE. (Another live call answering, alerts or vehicles, can make it SCHEDULED: answers are
+      // getting through, and the failed card keeps its timetable copy.)
+      const states = Object.keys(await seen())
+      expect(states[0]).toBe('delayed')
+      expect(states).not.toContain('offline')
+      expect(states).not.toContain('live')
     })
   }
 
@@ -331,13 +337,29 @@ function connectionTests() {
     expect(Object.keys(await seen())).toEqual(['live'])
   })
 
-  test("bus stop: LIVE → OFFLINE when a refresh can't reach the network", async ({ page, context }) => {
+  test('bus stop: LIVE → DELAYED, not OFFLINE, when a refresh fails while the device is online', async ({
+    page,
+    context,
+  }) => {
     await page.goto('/bus/stop/10802')
     await expect(page.locator('header [data-connection="live"]')).toBeVisible()
     await context.route('**/__fixtures/v1/bus/stops/*/departures*', (route) => route.abort('failed'))
     await page.locator('[data-status-line]').click()
-    await expect(page.locator('header [data-connection="offline"]')).toBeVisible()
+    await expect(page.locator('header [data-connection="delayed"]')).toHaveText('DELAYED')
+    await expect(page.locator('header [data-connection="offline"]')).toHaveCount(0)
+    await expect(page.locator('[data-status-line]')).toHaveText(/^Live data delayed · showing timetable/)
+    await expect(page.locator('[data-banner=delayed]').first()).toBeVisible()
+  })
+
+  test('bus stop: LIVE → OFFLINE when the browser goes offline', async ({ page, context }) => {
+    await page.goto('/bus/stop/10802')
+    await expect(page.locator('header [data-connection="live"]')).toBeVisible()
+    await context.setOffline(true)
+    await expect(page.locator('header [data-connection="offline"]')).toHaveText('OFFLINE')
     await expect(page.locator('[data-status-line]')).toHaveText(/^Offline/)
+    await expect(page.locator('html')).toHaveAttribute('data-live-reason', 'navigator-offline')
+    await context.setOffline(false)
+    await expect(page.locator('header [data-connection="live"]')).toBeVisible({ timeout: 15_000 })
   })
 }
 

@@ -18,7 +18,7 @@ import {
   useKept,
 } from '@bft/ui'
 import { leavingFrom } from '@bft/ui/board-header'
-import { awaitingSeedAnswer, usePageCheck } from '@bft/ui/connectivity'
+import { awaitingSeedAnswer, noLiveLabel, shownState, usePageCheck } from '@bft/ui/connectivity'
 import { type ReactNode, useEffect, useMemo } from 'react'
 import { DEPARTURE_LIMIT } from '../lib/api.ts'
 import {
@@ -31,7 +31,7 @@ import {
 } from '../lib/departures.ts'
 import type { Station } from '../lib/network.ts'
 import { type DataMode, useDepartures, useFetcher } from '../lib/queries.ts'
-import { useOnline } from '../lib/useNow.ts'
+import { useConnectivity, useOnline } from '../lib/useNow.ts'
 import { useReportLive } from './Chrome.tsx'
 import { TrainCard } from './TrainCard.tsx'
 
@@ -66,6 +66,7 @@ export function StationBoard({
 }) {
   const fetcher = useFetcher(mode)
   const online = useOnline()
+  const conn = useConnectivity()
   const [more, setMore] = useKept<boolean>(`more:${from.key}`, false)
   const limit = more ? MORE_LIMIT : DEPARTURE_LIMIT
   const q = useDepartures(
@@ -129,10 +130,17 @@ export function StationBoard({
       className="flex min-w-0 flex-col gap-2.5"
       data-board={from.key}
     >
-      {returnBoard ? (
-        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
+      {/* The return board's title; the outbound board with a "To" has the same one beside it, 1024 px and wider only. */}
+      {returnBoard || to ? (
+        <div
+          className={
+            returnBoard
+              ? 'flex min-h-11 flex-wrap items-center justify-between gap-x-3'
+              : 'hidden min-h-11 flex-wrap items-center justify-between gap-x-3 lg:flex'
+          }
+        >
           <h2 className="text-base font-bold text-aqua-text dark:text-ferry-aqua-light">{title}</h2>
-          {alerts}
+          {returnBoard ? alerts : null}
         </div>
       ) : null}
 
@@ -154,9 +162,9 @@ export function StationBoard({
 
       {state && !waiting ? (
         <OfflineBanner
-          kind={state}
+          kind={shownState(state, conn)}
           detail={
-            state === 'offline'
+            state === 'offline' && conn === 'offline'
               ? res
                 ? "Timetabled trains from today's saved timetable. Delays, cancellations and platform changes can't be shown until you're back online."
                 : 'No saved timetable for this trip yet. Save it to keep today’s times offline.'
@@ -173,8 +181,8 @@ export function StationBoard({
 
       {/* Offline, an empty board (express filter or not) only means the copies on hand ran out (Codex review). */}
       {res && cards.length === 0 && state === 'offline' && !checking ? (
-        <EmptyState title="Offline: no saved timetable for these times">
-          Trains may still be running. Times come back when you reconnect.
+        <EmptyState title={`${noLiveLabel(conn)}: no saved timetable for these times`}>
+          Trains may still be running. Times come back when live data gets through.
         </EmptyState>
       ) : res && cards.length === 0 && !checking ? (
         <EmptyState title={filter === 'express' ? 'No express trains soon' : 'No more trains today'}>

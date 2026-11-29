@@ -11,7 +11,9 @@ import {
   type LinkRenderer,
   MoreButton,
   nextAlike,
+  noLiveLabel,
   soonestIndex,
+  useConnectivity,
   useKept,
 } from '@bft/ui'
 import { Link, useLocation } from 'react-router'
@@ -50,6 +52,8 @@ export interface DepartureListProps {
   label: string
   /** The return board beside the board on desktop: its own small title ("Riverside → Bulimba"). */
   title?: string
+  /** The title only at 1024 px and wider (the outbound board beside the return board). */
+  wideTitle?: boolean
   departures: Departure[] | null
   nowMs: number
   loading: boolean
@@ -74,6 +78,7 @@ export function DepartureList({
   id,
   label,
   title,
+  wideTitle = false,
   departures,
   nowMs,
   loading,
@@ -86,6 +91,7 @@ export function DepartureList({
   toName = null,
 }: DepartureListProps) {
   const [more, setMore] = useKept<boolean>(`more:${id}`, false)
+  const conn = useConnectivity()
   const list = departures ?? []
   const shown = list.slice(0, more ? 13 : 5)
   // The soonest ferry you can board gets the orange border (every board's rule); later days get a divider.
@@ -97,7 +103,12 @@ export function DepartureList({
   return (
     <section aria-label={label} className="flex flex-col gap-3" data-board={id}>
       {title ? (
-        <h2 className="flex min-h-11 items-center text-base font-bold text-aqua-text dark:text-ferry-aqua-light">
+        <h2
+          className={cx(
+            'min-h-11 items-center text-base font-bold text-aqua-text dark:text-ferry-aqua-light',
+            wideTitle ? 'hidden lg:flex' : 'flex',
+          )}
+        >
           {title}
         </h2>
       ) : null}
@@ -116,8 +127,8 @@ export function DepartureList({
       ) : departures == null && error ? (
         <ErrorState onRetry={onRetry}>Check your connection. We'll keep trying.</ErrorState>
       ) : list.length === 0 && offline ? (
-        <EmptyState title="Offline: no saved timetable for this trip">
-          Ferries may still be running. Times come back when you reconnect.
+        <EmptyState title={`${noLiveLabel(conn)}: no saved timetable for this trip`}>
+          Ferries may still be running. Times come back when live data gets through.
         </EmptyState>
       ) : list.length === 0 ? (
         <EmptyState title="No upcoming departures found">Services may have finished for today</EmptyState>

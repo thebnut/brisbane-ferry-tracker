@@ -89,7 +89,9 @@ test('a client navigation answered from the cache shows the offline timetable, t
   await recordLiveClaims(page, STOP)
   await page.locator(`a[href="${STOP}"]:visible`).first().click()
   await expect(page).toHaveURL(new RegExp(`${STOP}$`), { timeout: 15_000 })
-  await expect(page.locator('[data-banner=offline]').first()).toBeVisible()
+  // The device is online: "Live data delayed", never OFFLINE (29 Nov 2026).
+  await expect(page.locator('[data-banner=delayed]').first()).toBeVisible()
+  await expect(page.locator('[data-banner=offline]')).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { __live: string[] }).__live)).toEqual([])
   // The board's own network answer replaces the copy.
   await expect.poll(() => visibleLiveClaims(page), { timeout: 20_000 }).not.toEqual([])

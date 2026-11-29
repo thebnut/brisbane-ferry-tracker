@@ -41,6 +41,11 @@ interface Mode {
   board: (page: Page) => Locator
   /** Does a wide row show the arrival column? (A destination is set.) */
   arrives: boolean
+  /**
+   * A board with a "To": at 1024 px and wider it sits beside its return board (the return-journey layout, 29 Nov
+   * 2026), each half the width, so its rows are the compact ones: the arrival is the row's fact, not a column.
+   */
+  beside?: boolean
   route: (i: number) => Departure['route']
 }
 
@@ -59,6 +64,7 @@ const MODES: Mode[] = [
     glob: '**/__fixtures/v1/train/**/departures*',
     board: (page) => page.locator('[data-board=central]').getByRole('list'),
     arrives: true,
+    beside: true,
     route: () => ({ id: 'BRFG-1', short: 'BRFG', long: 'Brisbane City - Ferny Grove', color: 'D53E45' }),
   },
   {
@@ -214,17 +220,23 @@ function suite(wide: boolean) {
         await expect(rows.nth(4).locator('[data-countdown]')).toContainText(/5:10 am/)
       })
 
-      test(`the arrival column ${wide && mode.arrives ? 'shows' : 'is hidden'}; no occupancy on the row`, async ({
+      const column = wide && mode.arrives && !mode.beside
+      test(`the arrival column ${column ? 'shows' : 'is hidden'}; no occupancy on the row`, async ({
         page,
       }) => {
         const { list, rows } = await open(page, mode)
         const extra = rows.nth(1).locator('[data-extra]')
         if (mode.arrives) {
           await expect(extra).toHaveCount(1)
-          if (wide) await expect(extra).toBeVisible()
+          if (column) await expect(extra).toBeVisible()
           else await expect(extra).toBeHidden()
+          // Beside its return board: the arrival is the row's fact, as on a phone.
+          if (wide && mode.beside)
+            await expect(rows.nth(1).locator('[data-row-status]')).toContainText(
+              mode.name === 'train' ? /arrives [A-Z][A-Za-z ]+ \d+:\d\d [ap]m/ : /arrives \d+:\d\d [ap]m/,
+            )
           // With the board's destination named when it has one ("Arrives Ferny Grove 12:24 pm"), as the phone row's fact.
-          if (wide)
+          if (column)
             await expect(extra).toContainText(
               mode.name === 'train' ? /Arrives [A-Z][A-Za-z ]+ \d+:\d\d [ap]m/ : /Arrives \d+:\d\d [ap]m/,
             )

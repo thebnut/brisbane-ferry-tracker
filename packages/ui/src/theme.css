@@ -179,6 +179,89 @@
     padding: 0.25rem;
   }
 }
+/*
+ * A board with a "To" (the ferry terminal and train station boards), 1024 px and wider (29 Nov 2026): the route card is
+ * a thin bar across the full width (kicker, From → To with swap, facts and Save on one line, the chips on the next),
+ * the status line and banners under it, and below them the outbound and return boards side by side, equal widths,
+ * their tops aligned. Both scroll with the page; an open trip takes the return board's column, sticky as before
+ * (`data-open`). The board column's own box goes (display: contents) so its children sit on the grid: the DOM, and
+ * every width under 1024 px, stay exactly as they are.
+ */
+@utility board-trip {
+  @media (width >= 64rem) {
+    /* Doubled up (`&&`) to outrank board-grid's own columns and gap whatever order the stylesheet puts them in. */
+    && {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      justify-content: stretch;
+      row-gap: 0.75rem;
+      /* Each board under 32rem, so both use the row's compact layout (row.tsx's @lg), as the return board always has. */
+      max-width: 65rem;
+      margin-inline: auto;
+    }
+    & > [data-board-column] {
+      display: contents;
+    }
+    & > [data-board-column] > * {
+      grid-column: 1 / -1;
+    }
+    & > [data-board-column] > [data-board] {
+      grid-column: 1;
+    }
+    & > [data-panel] {
+      grid-column: 2;
+    }
+    & > [data-panel]:not([data-open]) {
+      position: static;
+      max-height: none;
+      overflow: visible;
+      padding: 0;
+    }
+    & [data-board-header] {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 1.5rem;
+      row-gap: 0.25rem;
+      padding-block: 0.5rem;
+    }
+    & [data-board-header] > :first-child {
+      flex: 1 1 36rem;
+      align-items: center;
+    }
+    & [data-board-header] > :first-child > :first-child {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 1.25rem;
+    }
+    /* The chips on the bar's second line. */
+    & [data-filter-row] {
+      flex-basis: 100%;
+    }
+    & [data-trip-line] {
+      display: none;
+    }
+    & [data-trip-stack] {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 0.75rem;
+    }
+    & [data-trip-place] {
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+    }
+    /* From → To: inside the From place, which screen readers skip (its heading says "From … to …"). */
+    & [data-trip-place="from"]::after {
+      content: "→";
+      margin-inline-start: 0.375rem;
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: var(--color-ferry-orange-deep);
+    }
+  }
+}
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }

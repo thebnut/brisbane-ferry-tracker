@@ -49,7 +49,9 @@ for (const path of ['/', '/stop/10802'])
     const cut = (route: import('@playwright/test').Route) =>
       route.request().serviceWorker() ? route.abort('internetdisconnected') : route.fallback()
     await context.route('**/*', cut)
-    await expect(page.locator('[data-banner=offline]').first()).toBeVisible({ timeout: 20_000 })
+    // The device is online (other requests get through): "Live data delayed", never OFFLINE (29 Nov 2026).
+    await expect(page.locator('[data-banner=delayed]').first()).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('[data-banner=offline]')).toHaveCount(0)
     // The outage began at or just before the banner (the first call answered from the service worker's cache).
     const from = Date.now()
     await page.waitForTimeout(16_000)
@@ -66,7 +68,7 @@ for (const path of ['/', '/stop/10802'])
     await answered
     const answeredAt = Date.now()
     await expect.poll(() => visibleLiveClaims(page), { timeout: 3_500, intervals: [100] }).not.toEqual([])
-    await expect(page.locator('[data-banner=offline]')).toHaveCount(0)
+    await expect(page.locator('[data-banner=offline],[data-banner=delayed]')).toHaveCount(0)
     console.log(
       `${path}: first answer ${answeredAt - back} ms after the service worker's network returned, LIVE ${Date.now() - answeredAt} ms later`,
     )

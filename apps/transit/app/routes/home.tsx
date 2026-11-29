@@ -11,7 +11,7 @@ import { hasSavedStops } from '../lib/has-saved.ts'
 import { MODE_BASES } from '../lib/modes.ts'
 import { POPULAR, type PopularPlace } from '../lib/popular.ts'
 import { getEnv } from '../lib/server.server.ts'
-import { useOnline } from '../lib/useNow.ts'
+import { useConnectivity } from '../lib/useNow.ts'
 import type { Route } from './+types/home'
 
 /** The site's name in og:site_name and JSON-LD (the mode pages' SITE_NAME / BRAND say the same inside it). */
@@ -140,7 +140,7 @@ const POPULAR_GROUPS: {
 
 export default function Home() {
   const saved = useHasSaved()
-  const online = useOnline()
+  const conn = useConnectivity()
   return (
     <>
       <TransitHeader />
@@ -161,12 +161,13 @@ export default function Home() {
             </span>
           </Link>
         ) : null}
-        {online ? null : (
+        {/* Only when the device has no connection: a failing live call says nothing about this page (no live data). */}
+        {conn === 'offline' ? (
           <OfflineBanner
             kind="offline"
             detail="Your saved stops and the timetables on this device still open."
           />
-        )}
+        ) : null}
         <h1 className="text-[22px] font-extrabold">Live Brisbane ferry, train and bus departures</h1>
         <p className="text-sched-text dark:text-night-text/80">
           BrisbaneTransit shows when the next ferry, train or bus leaves, from Translink's live data: every

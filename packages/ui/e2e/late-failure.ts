@@ -112,7 +112,11 @@ export function lateFailureSuite({
       expect(otherAnswered, 'another call answered after the board failed').toBeGreaterThan(failedAt)
       expect(otherAnswered - back, 'another call answered inside the 1 s window').toBeLessThan(1_000)
     }
-    await expect(page.locator('[data-banner=offline]')).toHaveCount(0, { timeout: bound })
+    // Every board back on its own answer: neither banner left (a board still on its copy while online says
+    // "delayed", Codex r2), not just the offline one.
+    await expect(page.locator('[data-banner=offline],[data-banner=delayed]')).toHaveCount(0, {
+      timeout: bound,
+    })
     await expect.poll(() => visibleLiveClaims(page), { timeout: bound, intervals: [100] }).not.toEqual([])
     console.log(`${path}: LIVE ${Date.now() - back} ms after coming back online (failed first: ${failed})`)
     expect(failed).not.toBeNull()

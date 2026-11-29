@@ -127,7 +127,7 @@ test('offline: the banner at once, no LIVE badge, and it stays that way (T5)', a
   await expect(page.locator('[data-banner=offline]')).toBeHidden()
 })
 
-test('API unreachable while the browser says online: offline banner at the next refresh (T5)', async ({
+test('API unreachable while the browser says online: delayed banner (never offline) at the next refresh (T5)', async ({
   page,
   context,
 }) => {
@@ -139,7 +139,8 @@ test('API unreachable while the browser says online: offline banner at the next 
   // context.route also covers the service worker's own network requests.
   await context.route('**/v1/**', (route) => route.abort('internetdisconnected'))
   // Polls run every 15 s.
-  await expect(page.locator('[data-banner=offline]')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('[data-banner=delayed]')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('[data-banner=offline]')).toHaveCount(0)
   await expect(board.locator('[data-dot=live]')).toHaveCount(0)
 })
 

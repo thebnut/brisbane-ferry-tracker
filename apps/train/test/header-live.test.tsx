@@ -123,7 +123,8 @@ async function serveAndHydrate(
   const handler = createStaticHandler(tree)
   const ctx = await handler.query(new Request(`https://standalone.example${url}`))
   if (ctx instanceof Response) throw new Error(`unexpected ${ctx.status}`)
-  if (online === false) reportOffline()
+  // The device is offline (the browser says so): OFFLINE, on every page. A failed request alone is not (29 Nov 2026).
+  if (online === false) vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   const html = renderToString(
     <QueryClientProvider client={makeQueryClient()}>
       <StaticRouterProvider
@@ -197,11 +198,12 @@ describe('standalone train header before any answer', () => {
     expectConnecting(page.header())
   })
 
-  it('station whose first answer then fails: OFFLINE, never LIVE on the way', async () => {
+  it('station whose first answer then fails (the device online): DELAYED, never LIVE on the way', async () => {
     apiDown('fail')
     const page = await serveAndHydrate('station/:slug', station, '/station/roma-street')
     expectConnecting(page.serverHeader)
-    await waitFor(() => expect(page.header()).toHaveTextContent('OFFLINE'), { timeout: 10_000 })
+    // One failed request is never OFFLINE while the browser says it is online (29 Nov 2026): DELAYED.
+    await waitFor(() => expect(page.header()).toHaveTextContent('DELAYED'), { timeout: 10_000 })
     expect(page.header().querySelector('[data-live-claim]')).toBeNull()
   })
 
@@ -257,10 +259,21 @@ describe('standalone train header on a page without live data', () => {
     })
   }
 
-  it("offline: what's new still says OFFLINE", async () => {
+  it("offline (the browser says so): what's new still says OFFLINE", async () => {
     apiDown('hang')
     const page = await serveAndHydrate('whats-new', whatsNew, '/whats-new', false, false)
     await waitFor(() => expect(page.header()).toHaveTextContent('OFFLINE'))
+    expect(page.header().querySelector('[data-live-claim]')).toBeNull()
+  })
+
+  it("a failed live request while online: what's new claims nothing, never OFFLINE (29 Nov 2026)", async () => {
+    apiDown('hang')
+    const page = await serveAndHydrate('whats-new', whatsNew, '/whats-new', false)
+    reportOffline()
+    reportOffline('timeout')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(page.header()).not.toHaveTextContent('OFFLINE')
+    expect(page.header()).not.toHaveTextContent('DELAYED')
     expect(page.header().querySelector('[data-live-claim]')).toBeNull()
   })
 })
