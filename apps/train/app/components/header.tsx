@@ -44,7 +44,7 @@ export function SiteHeader({
           or Shell's `idle`) claims nothing. */}
       {conn === 'offline' ? (
         <LivePill live={false} offline />
-      ) : conn === 'delayed' && (pending || live !== undefined) ? (
+      ) : conn === 'delayed' && (pending || (live !== undefined && !idle)) ? (
         <LivePill live={false} delayed />
       ) : pending ? (
         <ConnectingPill />

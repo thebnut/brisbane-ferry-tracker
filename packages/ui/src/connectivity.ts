@@ -65,8 +65,16 @@ export const PROBE_TIMEOUT_MS = 5_000
 
 /** liveDegraded: why live calls aren't reaching the network while the device is online, or null. */
 let degraded: LiveReason | null = null
+/**
+ * A client navigation's data came while the service worker hadn't said it marks its copies ('untrusted-nav'). Kept
+ * apart from `degraded` (Codex r1): the worker's late answer clears only this, never a transport failure.
+ */
+let untrustedNav = false
 /** deviceOffline while the browser still says online: network-level failures confirmed by a failed probe. */
 let confirmedOffline = false
+/** While confirmedOffline: the next re-probe (a probe that gets through ends it, live calls or not, Codex r1). */
+let reprobeTimer: ReturnType<typeof setTimeout> | undefined
+let reprobes = 0
 /** Network-level failures in a row since the last network answer, and when the first of them happened. */
 let failures = 0
 let firstFailureAt = 0
@@ -90,14 +98,14 @@ export function isDeviceOffline(): boolean {
 /** What the pages say about the connection (see Connectivity). Always 'online' on the server. */
 export function connectivity(): Connectivity {
   if (isDeviceOffline()) return 'offline'
-  return typeof window !== 'undefined' && degraded != null ? 'delayed' : 'online'
+  return typeof window !== 'undefined' && (degraded != null || untrustedNav) ? 'delayed' : 'online'
 }
 
 /** The reason behind the current connectivity, for debugging (data-live-reason), or null while online. */
 export function liveReason(): LiveReason | 'navigator-offline' | 'confirmed-offline' | null {
   if (typeof window === 'undefined') return null
   if (navigator.onLine === false) return 'navigator-offline'
-  return confirmedOffline ? 'confirmed-offline' : degraded
+  return confirmedOffline ? 'confirmed-offline' : (degraded ?? (untrustedNav ? 'untrusted-nav' : null))
 }
 
 /** Mirrors liveReason() on <html data-live-reason> (no telemetry: for DevTools and the e2e tests). */
@@ -126,7 +134,8 @@ function update(change: () => void) {
  */
 export function reportOffline(reason: LiveReason = 'fetch-error') {
   update(() => {
-    degraded = reason
+    if (reason === 'untrusted-nav') untrustedNav = true
+    else degraded = reason
   })
   if (reason === 'fetch-error' || reason === 'sw-cache') noteNetworkFailure()
 }
@@ -136,8 +145,10 @@ export function reportOnline() {
   epoch++
   failures = 0
   lastNetworkAt = Date.now()
+  stopReprobing()
   update(() => {
     degraded = null
+    untrustedNav = false
     confirmedOffline = false
   })
 }
@@ -164,29 +175,71 @@ export function setNetworkProbe(probe: ((signal: AbortSignal) => Promise<void>) 
   probeNetwork = probe ?? defaultProbe
 }
 
-async function runProbe() {
-  if (navigator.onLine === false) return
-  const at = epoch
+/** One probe: 'up' (the network answered), 'down' (it failed at the network) or 'unknown' (timed out, or offline). */
+async function probeOnce(): Promise<'up' | 'down' | 'unknown'> {
+  if (navigator.onLine === false) return 'unknown'
   const deadline = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true
     deadline.abort()
   }, PROBE_TIMEOUT_MS)
-  probing = true
   try {
     await probeNetwork(deadline.signal)
-    // The network answers: whatever is failing, the device is online (live data stays delayed until /v1 answers).
-    if (at === epoch) failures = 0
+    return 'up'
   } catch {
-    if (!timedOut && at === epoch && failures >= 2)
-      update(() => {
-        confirmedOffline = true
-      })
+    return timedOut ? 'unknown' : 'down'
   } finally {
     clearTimeout(timer)
-    probing = false
   }
+}
+
+async function runProbe() {
+  const at = epoch
+  probing = true
+  const result = await probeOnce()
+  probing = false
+  if (at !== epoch) return
+  // The network answers: whatever is failing, the device is online (live data stays delayed until /v1 answers).
+  if (result === 'up') failures = 0
+  else if (result === 'down' && failures >= 2) {
+    update(() => {
+      confirmedOffline = true
+    })
+    reprobe()
+  }
+}
+
+/**
+ * Confirmed offline with the browser still online, the probe asks again on the boards' backoff (2.5 s doubling to
+ * 60 s, up to a fifth shorter): the network can come back with no event while live calls still fail or time out, and
+ * then the page must say DELAYED, not OFFLINE (Codex r1). Ended by a network answer, the online event, or a probe
+ * that gets through.
+ */
+function reprobe() {
+  clearTimeout(reprobeTimer)
+  reprobeTimer = setTimeout(
+    async () => {
+      reprobeTimer = undefined
+      if (!confirmedOffline) return
+      const at = epoch
+      const result = await probeOnce()
+      if (at !== epoch || !confirmedOffline) return
+      if (result !== 'up') return reprobe()
+      failures = 0
+      reprobes = 0
+      update(() => {
+        confirmedOffline = false
+      })
+    },
+    Math.min(BACKOFF_MAX_MS, RECONNECT_PROBE_MS * 2 ** reprobes++) * (1 - Math.random() / 5),
+  )
+}
+
+function stopReprobing() {
+  clearTimeout(reprobeTimer)
+  reprobeTimer = undefined
+  reprobes = 0
 }
 
 /**
@@ -400,7 +453,7 @@ export function liveGuardScript(renderedAt: number): string {
 export function isOnline(): boolean {
   if (typeof window === 'undefined') return true
   // workerd has a `navigator` without `onLine`; only an explicit false counts.
-  return navigator.onLine !== false && degraded == null && !confirmedOffline
+  return navigator.onLine !== false && degraded == null && !untrustedNav && !confirmedOffline
 }
 
 /**
@@ -411,9 +464,11 @@ export function isOnline(): boolean {
 const onBrowserEvent = (e: Event) => {
   if (e.type === 'online') {
     degraded = null
+    untrustedNav = false
     confirmedOffline = false
     failures = 0
     epoch++
+    stopReprobing()
   } else if (e.type === 'offline') disconnects++
   // Any of them but focus starts the boards' HTTP-error backoff over (pollEvery).
   if (e.type !== 'focus') events++
@@ -439,6 +494,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('offline', onBrowserEvent)
   window.addEventListener('focus', onBrowserEvent)
   document.addEventListener('visibilitychange', onBrowserEvent)
+  // A page opened while the browser is already offline says so from the start (<html> is suppressHydrationWarning).
+  showReason()
 }
 
 function subscribe(onChange: (e?: Event) => void) {
@@ -464,6 +521,9 @@ export function useDisconnects(): number {
  * next 15 s poll: when the browser says it is online again, when a call reaches the network after failures (the
  * other boards follow at once), and when the page becomes visible again while it was offline. Returns an unsubscribe.
  */
+/** Heard by onReconnect: refetch now if live calls get through (a late service-worker answer, stampNavigation). */
+const REFETCH_EVENT = 'bft-refetch'
+
 /** Shown again or focused with no live answer from the network for this long, the boards refetch at once. */
 export const SHOWN_REFETCH_MS = 15_000
 
@@ -512,7 +572,7 @@ export function onReconnect(onBack: () => void): () => void {
     if (
       e?.type === 'visibilitychange' || e?.type === 'focus'
         ? !document.hidden && (!(wasOnline && now) || Date.now() - lastNetworkAt > SHOWN_REFETCH_MS)
-        : now && (!wasOnline || e?.type === 'online')
+        : now && (!wasOnline || e?.type === 'online' || e?.type === REFETCH_EVENT)
     )
       refetch()
     wasOnline = now
@@ -1034,14 +1094,17 @@ export async function stampNavigation<R extends NavigationResults>(
   const trusted = await asked
   stampResults(results, sentBy, trusted)
   // A worker that answers late (a cold start, a busy worker) isn't a sign of being offline: once it says it marks its
-  // copies, the delay this navigation reported clears and the boards ask again (onReconnect), replacing its copies
-  // with network answers. The copies themselves are never re-stamped as live.
+  // copies, the delay this navigation reported clears (only that: a transport failure stays, Codex r1) and the boards
+  // ask again (onReconnect, REFETCH_EVENT), replacing its copies with network answers. The copies themselves are never
+  // re-stamped as live.
   if (!trusted && worker)
     void lateMarksAnswer(worker).then((marks) => {
-      if (marks && degraded === 'untrusted-nav')
-        update(() => {
-          degraded = null
-        })
+      if (!marks || !untrustedNav) return
+      update(() => {
+        untrustedNav = false
+      })
+      const e = new Event(REFETCH_EVENT)
+      for (const l of listeners) l(e)
     })
   return results
 }

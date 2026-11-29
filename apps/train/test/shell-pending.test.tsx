@@ -4,6 +4,7 @@
  * non-live seed's refetch) makes the page "Connecting…" only while every other board is waiting too or live with
  * nothing failed: a board whose request failed, even with live data from before it still on screen, wins.
  */
+import { reportOffline, reportOnline } from '@bft/ui/connectivity'
 import { cleanup, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -104,5 +105,23 @@ describe('train Shell: pending across boards (R32-RT1)', () => {
       live: true,
       offline: false,
     })
+  })
+})
+
+describe('train Shell: DELAYED only on a page with live data (Codex r1, 29 Nov 2026)', () => {
+  function shell(live: boolean | undefined) {
+    const router = createMemoryRouter([{ path: '/', element: <Shell active="stations" live={live} /> }])
+    render(<RouterProvider router={router} />)
+    return screen.getByRole('banner')
+  }
+  afterEach(() => reportOnline())
+
+  it('an idle page (the station directory) claims nothing while live calls fail; a board says DELAYED', () => {
+    reportOffline('fetch-error')
+    const idle = shell(undefined)
+    expect(idle.querySelector('[data-connection]')).toBeNull()
+    expect(idle.textContent).not.toContain('OFFLINE')
+    cleanup()
+    expect(shell(true).querySelector('[data-connection=delayed]')).toHaveTextContent('DELAYED')
   })
 })

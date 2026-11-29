@@ -173,6 +173,32 @@ describe('the device really offline: OFFLINE', () => {
     expect(document.documentElement.hasAttribute('data-live-reason')).toBe(false)
   })
 
+  it('confirmed offline, then the network returns with no event while /v1 still times out: back to DELAYED (Codex r1)', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    let up = false
+    const probe = vi.fn(() => (up ? Promise.resolve() : Promise.reject(new TypeError('Failed to fetch'))))
+    setNetworkProbe(probe)
+    reportOffline()
+    await vi.advanceTimersByTimeAsync(OFFLINE_CONFIRM_MS)
+    reportOffline()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(connectivity()).toBe('offline')
+    // Still down: it keeps asking, backing off (2.5 s, then 5 s).
+    await vi.advanceTimersByTimeAsync(2_500)
+    expect(probe).toHaveBeenCalledTimes(2)
+    expect(connectivity()).toBe('offline')
+    // The network is back, /v1 still failing (a timeout): the next probe gets through.
+    up = true
+    reportOffline('timeout')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(probe).toHaveBeenCalledTimes(3)
+    expect(connectivity()).toBe('delayed')
+    expect(isOnline()).toBe(false)
+    // And it stops asking.
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(probe).toHaveBeenCalledTimes(3)
+  })
+
   it("an answer that arrives while the probe is out wins over the probe's failure", async () => {
     let fail: (e: unknown) => void = () => {}
     setNetworkProbe(() => new Promise((_, reject) => (fail = reject)))
@@ -249,5 +275,20 @@ describe('a client navigation while the service worker answers late (marksCopies
     // The copy itself is never re-stamped as live.
     expect(live.offline).toBe(true)
     off()
+  })
+
+  it("the worker's late answer never clears a transport failure (Codex r1)", async () => {
+    vi.useRealTimers()
+    lateWorker(1_200)
+    reportOffline('fetch-error')
+    const live = { generatedAt: 1, rtState: 'live' } as { generatedAt: number; offline?: boolean }
+    await stampNavigation(null, async () => ({ route: { type: 'data', result: { via: VIA_NETWORK, live } } }))
+    expect(connectivity()).toBe('delayed')
+    expect(live.offline).toBe(true)
+    await new Promise((r) => setTimeout(r, 1_500))
+    // The worker has answered: the navigation's own doubt is gone, the failed call's isn't. Still never LIVE.
+    expect(liveReason()).toBe('fetch-error')
+    expect(connectivity()).toBe('delayed')
+    expect(isOnline()).toBe(false)
   })
 })
