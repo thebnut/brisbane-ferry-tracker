@@ -136,8 +136,9 @@ export function coldStartSuite({
       await page.reload()
       await dialogStays(page)
       await expect.poll(() => held.length, { timeout: 30_000 }).toBeGreaterThan(0)
-      // Nothing answers, so the page says so...
-      await expect(page.locator('[data-banner=offline]').first()).toBeVisible({ timeout: 15_000 })
+      // Nothing answers, so the page says so: live data delayed, never OFFLINE (the device is online, 29 Nov 2026)...
+      await expect(page.locator('[data-banner=delayed]').first()).toBeVisible({ timeout: 15_000 })
+      await expect(offlinePill(page)).toHaveCount(0)
       expect(await visibleLiveClaims(page)).toEqual([])
       // ...and gives the hung calls up (the browser abandons them) instead of waiting on them forever.
       await expect.poll(() => failed.length, { timeout: 15_000 }).toBeGreaterThan(0)
@@ -146,7 +147,9 @@ export function coldStartSuite({
       hanging = false
       const answeredAt = Date.now()
       // Within one client timeout (a call started just before is still held) plus a probe, and a margin.
-      await expect(page.locator('[data-banner=offline]')).toHaveCount(0, { timeout: 15_000 })
+      await expect(page.locator('[data-banner=offline],[data-banner=delayed]')).toHaveCount(0, {
+        timeout: 15_000,
+      })
       expect(Date.now() - answeredAt).toBeLessThan(15_000)
       await expect(offlinePill(page)).toHaveCount(0)
       await expect.poll(() => visibleLiveClaims(page), { timeout: 20_000 }).not.toEqual([])

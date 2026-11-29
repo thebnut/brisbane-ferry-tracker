@@ -3,7 +3,8 @@
  * bus ~80 failed requests in 50 s, transit / with saved stops 40 /v1 calls a minute). Under lie-fi (every /v1 call
  * fails, navigator.onLine stays true) a minute costs each board at most 10 calls and polling never stops; once an
  * answer gets through every board asks again, and LIVE returns within seconds of their answers; at once on the
- * browser's `online` event. Offline (navigator.onLine false) the boards don't poll at all, and they ask again at once
+ * browser's `online` event. Lie-fi is DELAYED ("Live data delayed"), never OFFLINE: the device is online and its
+ * other requests (the confirming probe) get through (29 Nov 2026). Offline (navigator.onLine false) the boards don't poll at all, and they ask again at once
  * with the `online` event. Times are taken from each board's answer, so the fixture server's own latency under a
  * parallel run doesn't count.
  */
@@ -58,6 +59,8 @@ const BANNER_AFTER_ANSWERS_MS = RECONNECT_PROBE_MS + ANSWER_MARGIN_MS
 
 /** Live API calls, the fixture copies included. */
 const LIVE = /\/v1\//
+/** Either banner for boards without live times: offline (the device) or delayed (live calls failing). */
+const NO_LIVE_BANNER = '[data-banner=offline],[data-banner=delayed]'
 
 /** The page's own live calls (one per attempt; the service worker's fetches for them are not counted again). */
 function countCalls(page: Page) {
@@ -202,7 +205,7 @@ export function backoffSuite({
       `${path}: board answers (ms after the network returned)`,
       Object.fromEntries([...answers.at].map(([b, t]) => [b, t - back])),
     )
-    await expect(page.locator('[data-banner=offline]')).toHaveCount(0, {
+    await expect(page.locator(NO_LIVE_BANNER)).toHaveCount(0, {
       timeout: BANNER_AFTER_ANSWERS_MS,
     })
     await expect.poll(() => visibleLiveClaims(page), { timeout: 5_000, intervals: [100] }).not.toEqual([])
@@ -218,12 +221,13 @@ export function backoffSuite({
       await open(page, context)
       const calls = countCalls(page)
       const restore = await lieFi(context)
-      await expect(page.locator('[data-banner=offline]').first()).toBeVisible({ timeout: 20_000 })
+      await expect(page.locator('[data-banner=delayed]').first()).toBeVisible({ timeout: 20_000 })
       // The outage began at or just before the banner (its first failed call).
       const from = Date.now()
       await page.waitForTimeout(60_000)
       const per = calls.since(from)
       const asking = boardsOf(per)
+      await expect(page.locator('[data-banner=offline]')).toHaveCount(0)
       console.log(`${path}: /v1 calls in 60 s of lie-fi`, Object.fromEntries(per))
       expect(asking.length, 'every board asked during the outage').toBe(boards)
       // Bounded for every live URL (boards, alerts, vehicles), and still trying: each board asked at least twice.
@@ -253,9 +257,12 @@ export function backoffSuite({
       test.setTimeout(120_000)
       await open(page, context)
       const restore = await lieFi(context)
-      await expect(page.locator('[data-banner=offline]').first()).toBeVisible({ timeout: 20_000 })
+      await expect(page.locator('[data-banner=delayed]').first()).toBeVisible({ timeout: 20_000 })
       // Long enough for the waits to have grown past the time allowed below.
       await page.waitForTimeout(25_000)
+      // Never OFFLINE meanwhile: the device is online.
+      await expect(page.locator('[data-banner=offline]')).toHaveCount(0)
+      await expect(page.getByText('OFFLINE', { exact: true })).toHaveCount(0)
       // Every board's answer must be to an attempt made by then too.
       const answers = await boardAnswers(page, context)
       // An attempt at once, and LIVE within seconds of the boards' answers (the fixture server's own time not
