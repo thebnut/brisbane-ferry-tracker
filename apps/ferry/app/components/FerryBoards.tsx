@@ -13,6 +13,7 @@
 import type { Departure, DeparturesResponse } from '@bft/core/contract'
 import {
   BottomSheet,
+  cx,
   DemoExitLink,
   formatAge,
   formatClock,
@@ -277,7 +278,8 @@ export function FerryBoards({
         pending={pending}
       />
 
-      <main className="board-grid mx-auto max-w-6xl px-3 py-4 md:px-4 md:py-6">
+      {/* With a "To", 1024 px and wider: the route bar across the top, the two boards side by side (board-trip). */}
+      <main className={cx('board-grid mx-auto max-w-6xl px-3 py-4 md:px-4 md:py-6', trip.to && 'board-trip')}>
         <div className="board-column" data-board-column="">
           <BoardHeader
             kicker={trip.to ? (closed ? 'Your trip' : 'Your trip · Direct ferry') : 'Departures from'}
@@ -365,6 +367,9 @@ export function FerryBoards({
           <DepartureList
             id="outbound"
             label={trip.to ? `${fromName} to ${toName}` : `Departures from ${fromName}`}
+            // Beside the return board (1024 px and wider), the same heading as its own.
+            title={trip.to ? `${fromName} → ${toName}` : undefined}
+            wideTitle
             departures={outList}
             nowMs={now}
             loading={out.isPending}
@@ -378,7 +383,7 @@ export function FerryBoards({
           />
         </div>
         {/* The panel (1024 px and wider): the open trip, else the return board, else the terminal's map. */}
-        <div className="board-panel" data-panel="">
+        <div className="board-panel" data-panel="" data-open={panel ? '' : undefined}>
           {panel ??
             (trip.to ? (
               <DepartureList

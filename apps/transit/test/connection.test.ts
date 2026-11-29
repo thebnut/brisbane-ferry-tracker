@@ -74,7 +74,9 @@ describe('the header through the real connection signals (29 Nov 2026: OFFLINE o
     vi.stubGlobal(
       'fetch',
       (_: unknown, init?: RequestInit) =>
-        new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+        new Promise((_, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+        ),
     )
     const call = trackedFetch(LIVE).catch(() => {})
     await vi.advanceTimersByTimeAsync(LIVE_REQUEST_TIMEOUT_MS)

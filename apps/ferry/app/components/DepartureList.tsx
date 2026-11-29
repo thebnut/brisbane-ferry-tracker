@@ -52,6 +52,8 @@ export interface DepartureListProps {
   label: string
   /** The return board beside the board on desktop: its own small title ("Riverside → Bulimba"). */
   title?: string
+  /** The title only at 1024 px and wider (the outbound board beside the return board). */
+  wideTitle?: boolean
   departures: Departure[] | null
   nowMs: number
   loading: boolean
@@ -76,6 +78,7 @@ export function DepartureList({
   id,
   label,
   title,
+  wideTitle = false,
   departures,
   nowMs,
   loading,
@@ -100,7 +103,12 @@ export function DepartureList({
   return (
     <section aria-label={label} className="flex flex-col gap-3" data-board={id}>
       {title ? (
-        <h2 className="flex min-h-11 items-center text-base font-bold text-aqua-text dark:text-ferry-aqua-light">
+        <h2
+          className={cx(
+            'min-h-11 items-center text-base font-bold text-aqua-text dark:text-ferry-aqua-light',
+            wideTitle ? 'hidden lg:flex' : 'flex',
+          )}
+        >
           {title}
         </h2>
       ) : null}
