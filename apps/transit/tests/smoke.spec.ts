@@ -275,13 +275,22 @@ const BUDGET_KB: Record<string, number> = {
   // +0.1 (20 Nov 2026, journey planner): the route manifest every page carries lists ferry home's new modules, and the
   // shared board header has its "Every ferry leaving here" line (develop a92682f measured worst 153,834 B, this
   // 153,913 B). External JS unchanged.
-  '/saved': 150 + 0.05 + 0.05 + 0.15 + 0.1,
-  '/nearby': 150,
+  // +0.85 (29 Nov 2026, DELAYED state): every page carries the split connection signals (device offline vs live data
+  // delayed, the confirming probe, the reason on <html>) and the DELAYED pill, status line and banner (this branch
+  // measured worst 154,701 B). External JS unchanged.
+  '/saved': 150 + 0.05 + 0.05 + 0.15 + 0.1 + 0.85,
+  // +0.2 (29 Nov 2026, DELAYED state): every page carries the split connection signals (device offline vs live data
+  // delayed, the confirming probe, the reason on <html>) and the DELAYED pill, status line and banner (this branch
+  // measured worst 153,703 B). External JS unchanged.
+  '/nearby': 150 + 0.2,
   // +0.05 (19 Nov 2026, OFFLINE pill fix): the same shared code as /ferry's note (develop c182cb7 measured worst
   // 153,463 B, this 153,596 B: 4 B under, too close for the hour-to-hour spread).
   // +0.05 (20 Nov 2026, journey planner): the same as /saved's (develop a92682f measured worst 153,596 B, this
   // 153,670 B).
-  '/alerts': 150 + 0.05 + 0.05,
+  // +0.8 (29 Nov 2026, DELAYED state): every page carries the split connection signals (device offline vs live data
+  // delayed, the confirming probe, the reason on <html>) and the DELAYED pill, status line and banner (this branch
+  // measured worst 154,433 B). External JS unchanged.
+  '/alerts': 150 + 0.05 + 0.05 + 0.8,
   // +0.05 (19 Oct 2026): measured worst 153,416 B at 08:00 AEST (fixtures pinned, nonce and renderedAt normalised). Worst-case SSR loader data,
   // external JS unchanged; the old value only passed at quieter hours.
   // +0.15 (19 Nov 2026, OFFLINE pill fix): the shared chunk carries the saved cards' failure lines (a 404's body read
@@ -293,18 +302,30 @@ const BUDGET_KB: Record<string, number> = {
   // search (develop a92682f measured worst 153,561 B, this 156,240 B). External JS unchanged.
   // +0.25 (20 Nov 2026, Train's journey planner): the planner card is shared with the Train home, so it is its own
   // chunk (this branch's ferry PR measured worst 156,300 B, this 156,546 B).
-  '/ferry': 139.8 + 10 + 0.05 + 0.15 + 2.7 + 0.25,
+  // +0.75 (29 Nov 2026, DELAYED state): every page carries the split connection signals (device offline vs live data
+  // delayed, the confirming probe, the reason on <html>) and the DELAYED pill, status line and banner (this branch
+  // measured worst 157,264 B). External JS unchanged.
+  '/ferry': 139.8 + 10 + 0.05 + 0.15 + 2.7 + 0.25 + 0.75,
   // +1.75 (20 Nov 2026, journey planner): the "Where are you going?" card in the server HTML (From, To, swap, Popular,
   // the answer with "Change at …") and the station planning over the bundled stopping patterns, replacing the "Find a
   // station" search. Its sheets and the landmarks load on demand (the ferry PR measured worst 161,853 B, this
   // 164,663 B). External JS unchanged.
-  '/train': 149.2 + 10 + 1.75,
+  // +0.7 (29 Nov 2026, DELAYED state): every page carries the split connection signals (device offline vs live data
+  // delayed, the confirming probe, the reason on <html>) and the DELAYED pill, status line and banner (this branch
+  // measured worst 165,402 B). External JS unchanged.
+  '/train': 149.2 + 10 + 1.75 + 0.7,
   // +3 (#70, R7): the bus boards' elements moved to their own chunk (@bft/ui/bus), which takes about 3 KB gz off
   // every other page but costs the Bus pages about 1 KB in separate compression, plus R7's shared offline code.
-  '/bus': 143.6 + 13,
+  // +0.1 (29 Nov 2026, DELAYED state): every page carries the split connection signals (device offline vs live data
+  // delayed, the confirming probe, the reason on <html>) and the DELAYED pill, status line and banner (this branch
+  // measured worst 160,381 B). External JS unchanged.
+  '/bus': 143.6 + 13 + 0.1,
   // +0.1 (19 Oct 2026): measured worst 161,345 B at 22:00 AEST (fixtures pinned, nonce and renderedAt normalised). Worst-case SSR loader data,
   // external JS unchanged; the old value only passed at quieter hours.
-  '/bus/stop/10802': 144.5 + 13 + 0.1,
+  // +0.1 (29 Nov 2026, DELAYED state): every page carries the split connection signals (device offline vs live data
+  // delayed, the confirming probe, the reason on <html>) and the DELAYED pill, status line and banner (this branch
+  // measured worst 161,384 B). External JS unchanged.
+  '/bus/stop/10802': 144.5 + 13 + 0.1 + 0.1,
 }
 
 /**

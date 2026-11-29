@@ -241,8 +241,10 @@ export function offlineHoldSuite({
               timeout: bannerWithinMs,
             })
           } else {
+            // Under lie-fi nothing fails: the next poll (up to 15 s away) is abandoned at the page's 8 s timeout (the
+            // service worker waits 10 s for /v1 since 29 Nov 2026, so its copy no longer comes first at 4 s).
             await expect(page.locator(`[data-banner=${kind.banner}]`).first()).toBeVisible({
-              timeout: 20_000,
+              timeout: 30_000,
             })
             await page.evaluate(watcher, [rows, kind.banner] as [string, 'offline' | 'delayed'])
           }

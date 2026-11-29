@@ -92,7 +92,11 @@ test.describe('desktop: route bar across the top, the two boards side by side', 
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.goto('/ferry/terminal/bretts-wharf')
     await expect(outBoard(page).locator('a[href*="/trip/"]').first()).toBeVisible()
-    const [r, o, p] = await Promise.all([box(bar(page)), box(outBoard(page)), box(page.locator('[data-panel]'))])
+    const [r, o, p] = await Promise.all([
+      box(bar(page)),
+      box(outBoard(page)),
+      box(page.locator('[data-panel]')),
+    ])
     // The card sits in the board's column, the panel beside both.
     expect(Math.abs(r.width - o.width)).toBeLessThanOrEqual(2)
     expect(p.x).toBeGreaterThan(r.x + r.width)
