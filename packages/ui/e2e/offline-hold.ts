@@ -1,7 +1,8 @@
 /**
  * The R6-B1 warm-offline hold suite every app runs: a board loaded online, then held offline for over a minute, must
  * stay an honest offline board the whole time (the offline banner, its timetable rows, no LIVE, no "Live times
- * delayed", never "no saved timetable" while it has rows), and LIVE must return once the network does. A watcher in
+ * delayed", never "no saved timetable" while it has rows), and LIVE must return once the network does. With the
+ * device still online (a flaky link, lie-fi) the banner is "Live data delayed" instead, and never OFFLINE. A watcher in
  * the page checks every frame and records each violation, so a flip that lasts a moment is caught too.
  */
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
@@ -12,7 +13,7 @@ import { goOffline, visibleLiveClaims, waitForServiceWorker } from './offline.ts
  * for a reload): LIVE, "Live times delayed" and the other wrong states count from then on, while the banner and rows
  * checks start once the app has rendered its offline banner (a cached page's HTML paints before the app judges it).
  */
-function watcher(rows: string) {
+function watcher([rows, kind]: [string, 'offline' | 'delayed']) {
   const seen = new Set<string>()
   const w = window as unknown as { __offlineViolations: string[]; __offlineWatch: boolean }
   w.__offlineViolations = []
@@ -28,9 +29,14 @@ function watcher(rows: string) {
   const tick = () => {
     if (!w.__offlineWatch) return
     if (document.body) {
-      const banner = visible('[data-banner=offline]').length > 0
+      const banner = visible(`[data-banner=${kind}]`).length > 0
       armed ||= banner
-      if (armed && !banner) note('no offline banner')
+      if (armed && !banner) note(`no ${kind} banner`)
+      // The device online (lie-fi, a flaky link): never OFFLINE; offline: never "delayed" (29 Nov 2026).
+      for (const el of visible(`[data-banner=${kind === 'offline' ? 'delayed' : 'offline'}]`))
+        note(`banner ${el.dataset.banner}`)
+      if (kind === 'delayed')
+        for (const el of visible('[data-connection=offline]')) note(`pill ${el.textContent}`)
       // A board still reading its copies on hand shows a loading state (data-loading), never "no saved timetable".
       if (armed && visible(rows).length === 0 && !visible('[data-loading]').length) note('no rows')
       for (const el of visible('[data-banner=stale],[data-banner=unavailable],[data-banner=reloading]'))
@@ -90,8 +96,9 @@ async function partialOffline(context: BrowserContext, page: Page): Promise<() =
 
 /**
  * Lie-fi (R7-T1): connected to a network that answers nothing. Every request hangs, `navigator.onLine` stays true and
- * no event says otherwise, so only the requests' own timeouts (the service worker's 4 s, the page's 8 s) can tell the
- * page it is offline. Back online, the held requests go through and the browser says `online`.
+ * no event says otherwise, so only the requests' own timeouts (the page's 8 s; the service worker's 4 s for pages,
+ * 10 s for /v1) can tell the page live data isn't coming: DELAYED, never OFFLINE (nothing failed at the network).
+ * Back online, the held requests go through and the browser says `online`.
  */
 async function lieFi(context: BrowserContext, page: Page): Promise<() => Promise<void>> {
   let holding = true
@@ -172,14 +179,28 @@ export function offlineHoldSuite({
   holdMs?: number
 }) {
   const kinds = [
-    { name: 'offline', flaky: false, go: (context: BrowserContext) => goOffline(context) },
+    {
+      name: 'offline',
+      flaky: false,
+      banner: 'offline' as const,
+      go: (context: BrowserContext) => goOffline(context),
+    },
+    // The device online (navigator.onLine true, other requests or the probe getting through): DELAYED, never OFFLINE.
     {
       name: 'flaky (service worker cut off, the page still reaching the network)',
       flaky: true,
+      banner: 'delayed' as const,
       go: partialOffline,
     },
     ...(withLieFi
-      ? [{ name: 'lie-fi (every request hangs, navigator.onLine stays true)', flaky: false, go: lieFi }]
+      ? [
+          {
+            name: 'lie-fi (every request hangs, navigator.onLine stays true)',
+            flaky: false,
+            banner: 'delayed' as const,
+            go: lieFi,
+          },
+        ]
       : []),
   ]
   test.describe(`R6-B1: a board held offline stays an offline timetable board${label ? ` (${label})` : ''}`, () => {
@@ -213,22 +234,28 @@ export function offlineHoldSuite({
           if (reload) {
             // Dev's sequence: LIVE online, DevTools offline, reload (the service worker serves the old page copy),
             // watched from the reloaded page's first frame.
-            await page.addInitScript(watcher, rows)
+            await page.addInitScript(watcher, [rows, kind.banner] as [string, 'offline' | 'delayed'])
             await page.reload()
             if (kind.flaky) await flap(page)
-            await expect(page.locator('[data-banner=offline]').first()).toBeVisible({
+            await expect(page.locator(`[data-banner=${kind.banner}]`).first()).toBeVisible({
               timeout: bannerWithinMs,
             })
           } else {
-            await expect(page.locator('[data-banner=offline]').first()).toBeVisible({ timeout: 20_000 })
-            await page.evaluate(watcher, rows)
+            // Under lie-fi nothing fails: the next poll (up to 15 s away) is abandoned at the page's 8 s timeout (the
+            // service worker waits 10 s for /v1 since 29 Nov 2026, so its copy no longer comes first at 4 s).
+            await expect(page.locator(`[data-banner=${kind.banner}]`).first()).toBeVisible({
+              timeout: 30_000,
+            })
+            await page.evaluate(watcher, [rows, kind.banner] as [string, 'offline' | 'delayed'])
           }
           await page.waitForTimeout(holdMs)
           expect(await stopWatching(page)).toEqual([])
 
           await goOnline()
           await pin(context)
-          await expect(page.locator('[data-banner=offline]')).toHaveCount(0, { timeout: 10_000 })
+          await expect(page.locator('[data-banner=offline],[data-banner=delayed]')).toHaveCount(0, {
+            timeout: 10_000,
+          })
           // The next pinned poll has a live row (the reconnect refetch may still be unpinned).
           await expect.poll(() => visibleLiveClaims(page), { timeout: 20_000 }).not.toEqual([])
         })

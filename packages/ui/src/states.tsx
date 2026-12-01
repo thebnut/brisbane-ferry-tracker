@@ -1,6 +1,7 @@
 /** Alerts, line status, empty/error states and the offline banner. */
 import type { ReactNode } from 'react'
 import { SecondaryButton } from './board.tsx'
+import { useConnectivity } from './connectivity.ts'
 import { cx } from './cx.ts'
 import { Icon } from './icons.tsx'
 
@@ -136,10 +137,19 @@ export function ErrorState({ title = "Couldn't load live times", children, onRet
   )
 }
 
-export type OfflineKind = 'offline' | 'unavailable' | 'stale' | 'reloading'
+/**
+ * The banner for a board that can't show live times. 'offline' only while the device has no connection; 'delayed'
+ * while it is online but live data is failing or slow (connectivity's liveDegraded: pass a board's LiveState through
+ * `shownState`); the others are the API's own answer (SCHEDULED in the header).
+ */
+export type OfflineKind = 'offline' | 'delayed' | 'unavailable' | 'stale' | 'reloading'
 
 const OFFLINE_TEXT: Record<OfflineKind, { title: string; body: string }> = {
   offline: { title: 'Offline · scheduled', body: 'You are offline. Showing saved timetable times.' },
+  delayed: {
+    title: 'Live data delayed · showing timetable',
+    body: 'Live times are slow to load. Showing timetable times; retrying.',
+  },
   unavailable: { title: 'Live times unavailable', body: 'Showing scheduled times. We keep retrying.' },
   stale: {
     title: 'Live times delayed',
@@ -206,14 +216,19 @@ export interface OfflineScreenProps {
 /**
  * A screen whose data needs the network, opened offline (R7-T2): the offline banner and a plain explanation, never
  * the error boundary's "Something went wrong". The app retries by itself (retryWhenBack) and the screen replaces this
- * once its data loads.
+ * once its data loads. While the device is online (a request failed or was slow), it says the screen is retrying.
  */
 export function OfflineScreen({ what = 'This screen', children }: OfflineScreenProps) {
+  const offline = useConnectivity() === 'offline'
   return (
     <div data-offline-route="" className="mx-auto flex max-w-3xl flex-col gap-3 px-3.5 py-6 md:px-4">
       <OfflineBanner
-        kind="offline"
-        detail={`${what} needs a connection. It loads by itself when you're back online.`}
+        kind={offline ? 'offline' : 'delayed'}
+        detail={
+          offline
+            ? `${what} needs a connection. It loads by itself when you're back online.`
+            : `${what} couldn't load yet. We keep retrying.`
+        }
       />
       {children}
     </div>

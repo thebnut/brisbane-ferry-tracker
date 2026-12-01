@@ -7,12 +7,12 @@
  *  - Desktop: one 60 px bar with the lockup, the five mode pills, Alerts, the LIVE state and the gear.
  * The status line (StatusLine.tsx, mode pages only) replaces the "Updated … · refresh" strip.
  */
-import { cx, Icon } from '@bft/ui'
+import { cx, DELAYED_PILL, Icon } from '@bft/ui'
 import emblem from '@bft/ui/assets/emblem-transit.svg?url'
 import { lazy, type MouseEvent, Suspense, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { type ConnectionState, connectionState } from '../lib/connection.ts'
-import { useOnline } from '../lib/useNow.ts'
+import { useConnectivity } from '../lib/useNow.ts'
 import { activeTab, DESKTOP_TABS, parentOf } from './ModeBar.tsx'
 
 // Loaded on first open: keeps the bottom sheet and segmented control off every page's first load.
@@ -34,7 +34,7 @@ export interface LiveProps {
 }
 
 export function useConnection({ live, pending }: LiveProps): ConnectionState | null {
-  return connectionState({ live, pending, online: useOnline() })
+  return connectionState({ live, pending, connectivity: useConnectivity() })
 }
 
 export const DOT: Record<ConnectionState, string> = {
@@ -42,6 +42,8 @@ export const DOT: Record<ConnectionState, string> = {
   connecting: 'bg-gray-400 motion-safe:animate-pulse',
   // Online without live data: neutral, never the red of OFFLINE.
   scheduled: 'bg-gray-400',
+  // Online, live calls failing or slow: amber, never the red of OFFLINE.
+  delayed: 'bg-[#EA580C]',
   offline: 'bg-cancel-text',
 }
 
@@ -60,10 +62,15 @@ function LiveState({ state }: { state: ConnectionState | null }) {
   return (
     <span
       data-connection={state}
-      className="flex items-center gap-1.5 rounded-full bg-sched-bg px-3 py-1.5 text-xs font-bold text-sched-text dark:bg-night-card dark:text-night-text/80"
+      className={cx(
+        'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold',
+        state === 'delayed'
+          ? DELAYED_PILL
+          : 'bg-sched-bg text-sched-text dark:bg-night-card dark:text-night-text/80',
+      )}
     >
       <span aria-hidden="true" className={cx('size-2 rounded-full', DOT[state])} />
-      {/* 'SCHEDULED' (online, not live) or 'OFFLINE' (no connection). */}
+      {/* 'SCHEDULED' (online, not live), 'DELAYED' (online, live calls failing) or 'OFFLINE' (no connection). */}
       {state === 'connecting' ? 'Connecting…' : state.toUpperCase()}
     </span>
   )

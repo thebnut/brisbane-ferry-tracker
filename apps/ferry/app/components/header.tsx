@@ -8,7 +8,7 @@ import lockup489 from '@bft/ui/assets/ferry-lockup.webp?url'
 import lockup236 from '@bft/ui/assets/ferry-lockup-236.webp?url'
 import lockup360 from '@bft/ui/assets/ferry-lockup-360.webp?url'
 import type { MouseEvent, ReactNode } from 'react'
-import { useOnline } from '../lib/useNow.ts'
+import { useConnectivity } from '../lib/useNow.ts'
 
 export interface LiveProps {
   /** Is the page's data live? Undefined: a page without live data. */
@@ -26,7 +26,7 @@ export function SiteHeader({
   /** The parent page, for the transit header's back link (a trip's board). */
   back?: { href: string; label: string; onClick?: (e: MouseEvent<HTMLAnchorElement>) => void }
 }) {
-  const online = useOnline()
+  const conn = useConnectivity()
   return (
     <AppHeader
       mode="ferry"
@@ -34,10 +34,13 @@ export function SiteHeader({
       logoSrcSet={`${lockup236} 236w, ${lockup360} 360w, ${lockup489} 489w`}
     >
       {onSettings ? <SettingsPill onClick={onSettings} /> : null}
-      {/* BrisbaneTransit's connectionState: offline wins; then "Connecting…" while the page waits for its first answer
+      {/* BrisbaneTransit's connectionState: OFFLINE (no connection) wins, then DELAYED (online, live calls failing);
+          then "Connecting…" while the page waits for its first answer
           (R32-RT1: or a non-live seed's own answer); a page with no live data of its own claims nothing. */}
-      {!online ? (
+      {conn === 'offline' ? (
         <LivePill live={false} offline />
+      ) : conn === 'delayed' && (pending || live !== undefined) ? (
+        <LivePill live={false} delayed />
       ) : pending ? (
         <ConnectingPill />
       ) : live === undefined ? null : (

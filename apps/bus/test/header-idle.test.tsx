@@ -90,7 +90,8 @@ async function serveAndHydrate(path: string, module: RouteModule, url: string, o
       />
     </QueryClientProvider>,
   )
-  if (!online) reportOffline()
+  // The device is offline (the browser says so): OFFLINE, on every page. A failed request alone is not (29 Nov 2026).
+  if (!online) vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   const container = document.createElement('div')
   container.innerHTML = html
   document.body.append(container)
@@ -154,10 +155,21 @@ describe('standalone bus header on a page without live data', () => {
     })
   }
 
-  it("offline: what's new still says OFFLINE", async () => {
+  it("offline (the browser says so): what's new still says OFFLINE", async () => {
     vi.stubGlobal('fetch', () => new Promise(() => {}))
     const page = await serveAndHydrate('whats-new', whatsNew, '/whats-new', false)
     await waitFor(() => expect(page.header()).toHaveTextContent('OFFLINE'))
+    expect(page.header().querySelector('[data-live-claim]')).toBeNull()
+  })
+
+  it("a failed live request while online: what's new claims nothing, never OFFLINE (29 Nov 2026)", async () => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    const page = await serveAndHydrate('whats-new', whatsNew, '/whats-new')
+    reportOffline()
+    reportOffline('timeout')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(page.header()).not.toHaveTextContent('OFFLINE')
+    expect(page.header()).not.toHaveTextContent('DELAYED')
     expect(page.header().querySelector('[data-live-claim]')).toBeNull()
   })
 
