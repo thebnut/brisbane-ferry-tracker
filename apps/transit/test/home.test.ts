@@ -26,7 +26,7 @@ describe('landing page', () => {
   })
 
   it('links into ferry, train, bus, nearby and My Transit', () => {
-    expect(SECTIONS.map((s) => s.href)).toEqual(['/ferry', '/train', '/bus', '/nearby', '/saved'])
+    expect(SECTIONS.map((s) => s.href)).toEqual(['/ferry/', '/train/', '/bus/', '/nearby', '/saved'])
   })
 
   it('is the index route; My Transit is /saved', () => {

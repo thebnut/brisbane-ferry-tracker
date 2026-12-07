@@ -21,8 +21,8 @@ test('staging: no unexpected CSP violation on every page, a route change and whi
   // A client route change: gtag's hits for the new page (Google signals' duplicate is refused, R44-G1).
   await page.goto('/bus/stop/10802')
   await hydrated(page)
-  await page.locator('a[href="/ferry"]:visible').first().click()
-  await page.waitForURL((u) => u.pathname === '/ferry')
+  await page.locator('a[href="/ferry/"]:visible').first().click()
+  await page.waitForURL((u) => u.pathname === '/ferry/')
   await page.waitForTimeout(3_000)
   await page.goto('/saved')
   await hydrated(page)

@@ -6,9 +6,9 @@ describe('Mode Tabs', () => {
     expect(TABS.map((t) => `${t.label}:${t.href}`)).toEqual([
       'My Transit:/saved',
       'Nearby:/nearby',
-      'Ferry:/ferry',
-      'Train:/train',
-      'Bus:/bus',
+      'Ferry:/ferry/',
+      'Train:/train/',
+      'Bus:/bus/',
     ])
   })
 
@@ -33,9 +33,9 @@ describe('Mode Tabs', () => {
 
 describe('header back link (THE-118 PR 2)', () => {
   it('a page under a mode goes back to that mode; top-level pages show the emblem instead', () => {
-    expect(parentOf('/train/station/central')).toEqual({ href: '/train', label: 'Train' })
-    expect(parentOf('/bus/stop/10802')).toEqual({ href: '/bus', label: 'Bus' })
-    expect(parentOf('/ferry/terminal/bulimba')).toEqual({ href: '/ferry', label: 'Ferry' })
+    expect(parentOf('/train/station/central')).toEqual({ href: '/train/', label: 'Train' })
+    expect(parentOf('/bus/stop/10802')).toEqual({ href: '/bus/', label: 'Bus' })
+    expect(parentOf('/ferry/terminal/bulimba')).toEqual({ href: '/ferry/', label: 'Ferry' })
     for (const p of ['/', '/saved', '/ferry', '/train', '/bus', '/nearby', '/alerts', '/busway/x'])
       expect(parentOf(p)).toBeNull()
   })

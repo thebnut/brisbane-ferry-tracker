@@ -55,9 +55,9 @@ test('the landing page (/): indexable head, a way into every tab, no tab marked 
   await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute('href', /\/$/)
   const sections = page.getByRole('navigation', { name: 'BrisbaneTransit sections' })
   for (const [name, href] of [
-    ['Ferry', '/ferry'],
-    ['Train', '/train'],
-    ['Bus', '/bus'],
+    ['Ferry', '/ferry/'],
+    ['Train', '/train/'],
+    ['Bus', '/bus/'],
     ['Nearby', '/nearby'],
     ['My Transit', '/saved'],
   ] as const)
@@ -91,9 +91,9 @@ test('each mode tab shows its app’s pages under the one BrisbaneTransit header
   await page.goto('/saved')
   const tabs = page.getByRole('navigation', { name: 'Modes' }).filter({ visible: true })
   for (const [tab, lockup, path] of [
-    ['Bus', 'BrisbaneBus Departure Boards, home', '/bus'],
-    ['Train', 'BrisbaneTrain Departure Boards, home', '/train'],
-    ['Ferry', 'BrisbaneFerry Departure Boards, home', '/ferry'],
+    ['Bus', 'BrisbaneBus Departure Boards, home', '/bus/'],
+    ['Train', 'BrisbaneTrain Departure Boards, home', '/train/'],
+    ['Ferry', 'BrisbaneFerry Departure Boards, home', '/ferry/'],
   ] as const) {
     await tabs.getByRole('link', { name: tab }).click()
     await expect(page).toHaveURL(new RegExp(`${path}$`))

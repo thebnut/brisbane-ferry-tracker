@@ -52,9 +52,9 @@ const MAPS = [
 
 /** A page under each mode, and the mode's tab. */
 const UNDER: Array<[page: string, tab: string, home: string]> = [
-  ['/ferry/terminal/bulimba', 'Ferry', '/ferry'],
-  ['/train/station/central', 'Train', '/train'],
-  ['/bus/stop/10802', 'Bus', '/bus'],
+  ['/ferry/terminal/bulimba', 'Ferry', '/ferry/'],
+  ['/train/station/central', 'Train', '/train/'],
+  ['/bus/stop/10802', 'Bus', '/bus/'],
 ]
 
 const ready = (page: Page) => expect(page.locator('html[data-hydrated]')).toHaveCount(1)

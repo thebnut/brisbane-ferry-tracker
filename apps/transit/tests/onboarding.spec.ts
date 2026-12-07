@@ -230,7 +230,7 @@ test('client navigation from My Transit to the Bus tab: the prompt stays behind 
     .getByRole('navigation', { name: 'Modes' })
     .getByRole('link', { name: 'Bus', exact: true })
     .click()
-  await expect(page).toHaveURL(/\/bus$/)
+  await expect(page).toHaveURL(/\/bus\/$/)
   await expect(prompt(page)).toHaveCount(0)
   await expectUnobscured(page.getByRole('searchbox', { name: 'Stop name or number' }))
   // Not answered: back on My Transit it is still there.

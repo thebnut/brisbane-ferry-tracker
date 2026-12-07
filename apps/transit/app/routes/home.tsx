@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { TransitFooter, TransitHeader } from '../components/Chrome.tsx'
 import { hasSavedStops } from '../lib/has-saved.ts'
-import { MODE_BASES } from '../lib/modes.ts'
+import { MODE_BASES, MODE_HOMES } from '../lib/modes.ts'
 import { POPULAR, type PopularPlace } from '../lib/popular.ts'
 import { getEnv } from '../lib/server.server.ts'
 import { useConnectivity } from '../lib/useNow.ts'
@@ -67,19 +67,19 @@ export const meta: Route.MetaFunction = ({ loaderData }) => {
 /** The ways in, in the Mode Tabs' order after My Transit. */
 export const SECTIONS: { href: string; icon: IconName; title: string; text: string }[] = [
   {
-    href: MODE_BASES.ferry,
+    href: MODE_HOMES.ferry,
     icon: 'ferry',
     title: 'Ferry',
     text: 'CityCat and ferry departures from every terminal on the Brisbane River, live where the boat reports it.',
   },
   {
-    href: MODE_BASES.train,
+    href: MODE_HOMES.train,
     icon: 'train',
     title: 'Train',
     text: 'Departure boards for every Queensland Rail station in South East Queensland, by line and platform.',
   },
   {
-    href: MODE_BASES.bus,
+    href: MODE_HOMES.bus,
     icon: 'bus',
     title: 'Bus',
     text: 'The next buses at any stop in Brisbane, with route pages and live times.',
@@ -122,7 +122,7 @@ const POPULAR_GROUPS: {
     id: 'popular-ferry',
     title: 'Ferry terminals',
     places: POPULAR.ferry,
-    all: { href: `${MODE_BASES.ferry}/`, text: 'All terminals' },
+    all: { href: MODE_HOMES.ferry, text: 'All terminals' },
   },
   {
     id: 'popular-train',
