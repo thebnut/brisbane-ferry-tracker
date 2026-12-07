@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-07',
+    summary: 'More reliable ferry live times, and better search results for Brisbane Transit.',
+    items: [
+      'Ferry live times are checked more carefully. If a live time looks wrong, like a ferry shown running very late when it has already passed your stop, or arriving earlier than it can, we now show the timetable time instead of a bogus estimate.',
+      'Ferries that haven’t left their first terminal no longer show early times.',
+      'Search engines now find the right Brisbane Transit pages more easily, with clearer page titles and descriptions.',
+    ],
+  },
+  {
     date: '2026-11-23',
     summary:
       'The Ferry and Train tabs now ask “Where are you going?”: pick where you’re starting and where you’re headed, and see the ferries or trains that go there.',
