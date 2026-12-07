@@ -7,7 +7,8 @@
  * - Applies the state machine's record rules: cancellations persist until their scheduled end; ADDED / DUPLICATED
  *   trips are kept only when every stop resolves to a known static stop with a usable time, else counted and dropped.
  * - Applies the ferry live-estimate guards (@bft/core rt/ferry.ts) to matched ferry trips: stops a vessel has already
- *   passed by GPS, and early estimates before a trip leaves its first stop, fall back to the timetable.
+ *   passed by GPS, and early estimates before a trip leaves its first stop, fall back to the timetable. A DUPLICATED
+ *   ferry gets the no-early guard against its shifted timetable (resolveAdded).
  */
 import {
   type Alert,
@@ -335,12 +336,17 @@ export function normaliseUpdates(
 /**
  * ADDED / DUPLICATED trips: every stop must be a known static stop with an absolute time (or, for DUPLICATED, a
  * delay applied to the original trip shifted to the new start time). Returns null when the stop list doesn't resolve.
+ * A ferry duplicate also gets the no-early guard (@bft/core rt/ferry.ts) against its shifted timetable when
+ * `ferryGuards` is on: before that timetable's departure from the first stop, no stop is earlier than its timetable.
+ * An ADDED trip has no timetable to clamp to, so it is left as the feed gave it.
  */
 function resolveAdded(
   tu: TripUpdate,
   rel: TripRel,
   idx: ModeIndex,
   desc: RtDescriptor,
+  nowS: number,
+  ferryGuards: boolean,
 ): { key: string; added: NonNullable<RtTrip['added']> } | null {
   const stus = tu.stopTimeUpdate
   if (stus.length === 0) return null
@@ -377,6 +383,9 @@ function resolveAdded(
   // The trip's origin: the original's first stop_sequence for a duplicate, else the first update of an ADDED trip
   // (whose updates are its whole stop list).
   const originSeq = original ? Math.min(...original.stops.keys()) : undefined
+  // The ferry no-early guard: the duplicate hasn't left its first stop yet (by its shifted timetable).
+  const originDep = originSeq != null ? original?.stops.get(originSeq)?.depEpoch : undefined
+  const notYetDeparted = ferryGuards && idx.mode === 'ferry' && originDep != null && nowS < originDep + shift
   for (const [n, u] of stus.entries()) {
     if (u.scheduleRelationship === PbStopRel.SKIPPED) continue
     const stopId =
@@ -398,11 +407,17 @@ function resolveAdded(
     arr ??= dep
     dep ??= arr
     if (arr == null || dep == null) return null
+    if (notYetDeparted && timetable) {
+      // Vessels hold at the origin until the timetabled departure, so earliness before then is impossible.
+      arr = Math.max(arr, timetable.arr)
+      dep = Math.max(dep, timetable.dep)
+    }
     let depOut = Math.max(arr, dep)
     // Same trust rule as predictStop: an hour-plus departure delay the feed doesn't state as this stop's departure
     // (taken from the arrival, or pushed there by the clamp) falls back to the duplicate's timetable at this stop.
-    // A ferry's departure more than FERRY_MAX_DELAY_S off falls back whether stated or not.
-    // The stop then records the rejected departure (`raw`), so readers show it as scheduled, not live.
+    // A ferry's departure more than FERRY_MAX_DELAY_S off falls back whether stated or not, and the stop records the
+    // rejected departure (`raw`), so readers show it as scheduled and keep the row while that time is ahead. Bus and
+    // train fall back exactly as before, with no `raw`.
     const off = timetable ? Math.abs(depOut - timetable.dep) : 0
     let raw: number | undefined
     if (
@@ -411,7 +426,7 @@ function resolveAdded(
         ? off > FERRY_MAX_DELAY_S
         : !(depStated && depOut === dep) && off > maxUnstatedDelayS(idx.mode))
     ) {
-      raw = depOut
+      if (idx.mode === 'ferry') raw = depOut
       arr = timetable.arr
       depOut = timetable.dep
     }
@@ -496,7 +511,7 @@ export function buildSnapshot(input: BuildInput): BuildResult {
         for (const m of candidates) {
           const idx = input.indexes[m]
           if (!idx) continue
-          const r = resolveAdded(tu, rel, idx, desc)
+          const r = resolveAdded(tu, rel, idx, desc, nowS, input.ferryGuards !== false)
           if (!r) continue
           const st = stats[m] as MatchStats
           st.total++
@@ -752,6 +767,7 @@ function guardFerryTrips(
     else m.set(k, [v])
   }
   for (const [key, rec] of Object.entries(trips)) {
+    // Duplicates got the no-early guard against their shifted timetable in resolveAdded; ADDED trips have no pattern.
     if (tripModes.get(key) !== 'ferry' || rec.added) continue
     const it = idx.matcher.trip(key)
     if (!it) continue

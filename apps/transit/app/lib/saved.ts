@@ -18,7 +18,7 @@ import { cleanStopName } from '@bft/ferry/app/lib/names.ts'
 import { STORAGE_KEYS as FERRY_KEYS, readOffline as readFerryOffline } from '@bft/ferry/app/lib/storage.ts'
 import { boardHref as ferryBoardHref, terminalById } from '@bft/ferry/app/lib/terminals.ts'
 import { readFavourites, readOfflineDay } from '@bft/train/app/lib/storage.ts'
-import { timetableStatus } from '@bft/ui/connectivity'
+import { keepRetained, timetableStatus } from '@bft/ui/connectivity'
 import { stationName, trainBoardHref } from './hrefs.ts'
 import { safe } from './storage.ts'
 
@@ -135,18 +135,19 @@ export function offlineRows(item: SavedItem, nowMs: number): Departure[] | null 
   return rows ? asScheduled(rows, nowMs) : null
 }
 
-/** Rows as timetable only (no estimates, no GPS), dropping those that have gone. */
+/**
+ * Rows as timetable only (no estimates, no GPS), dropping those that have gone. A ferry the server kept past its
+ * time (Departure.keepUntil, F-01) stays until that has passed too, as unknown (@bft/ui keepRetained, the ferry
+ * board's rule); every other row goes a minute after its timetable time, as before.
+ */
 export function asScheduled(rows: Departure[], nowMs: number): Departure[] {
-  const cutoff = nowMs / 1000 - 60
-  return rows
-    .filter((d) => d.schedDep >= cutoff)
-    .sort((a, b) => a.schedDep - b.schedDep)
-    .map((d) => ({
-      ...d,
-      // Cancelled, skipped and unknown stay as they are (never boardable); live becomes timetable only.
-      status: timetableStatus(d.status),
-      estDep: null,
-      estArrTo: null,
-      gps: false,
-    }))
+  const timetable = rows.map((d) => ({
+    ...d,
+    // Cancelled, skipped and unknown stay as they are (never boardable); live becomes timetable only.
+    status: timetableStatus(d.status),
+    estDep: null,
+    estArrTo: null,
+    gps: false,
+  }))
+  return keepRetained(timetable, (d) => d.schedDep, nowMs, true).sort((a, b) => a.schedDep - b.schedDep)
 }

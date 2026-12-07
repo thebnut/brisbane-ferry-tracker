@@ -10,6 +10,10 @@
  *    later terminals means it has passed every stop before that one: those stops show the timetable, not the feed's
  *    estimate. The feed's own stop_id / current_stop_sequence are not trusted for this (they were wrong in the
  *    evidence); only lat/lon against the static terminal coordinates.
+ *    Deliberate decision (F-01 fix round 2, open to Brett's overrule): such a stop keeps no rejected estimate, so its
+ *    row leaves the board at its timetable time like any departed trip (39404298 in the 7 Dec evidence). The vessel
+ *    has been seen past it, so that is not an uncancelled-trip drop; capped rows without that proof are kept as
+ *    'unknown' instead (mergeDepartures, Departure.keepUntil).
  * 2. No early times before departure. Before the trip's scheduled departure from its first stop, no stop shows an
  *    estimate earlier than its timetable: vessels hold at the origin until the timetabled departure, so propagated
  *    earliness is impossible. Late estimates stay as they are.

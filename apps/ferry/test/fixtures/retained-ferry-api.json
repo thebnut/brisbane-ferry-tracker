@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "staticGeneration": "g1",
+  "serviceDates": [
+    "20261020"
+  ],
+  "rtSourceTimestamp": 1792477500,
+  "rtState": "live",
+  "generatedAt": 1792477503000,
+  "mode": "ferry",
+  "stop": {
+    "key": "317584",
+    "name": "317584 ferry terminal",
+    "stopIds": [
+      "317584"
+    ]
+  },
+  "to": {
+    "key": "317590",
+    "name": "317590 ferry terminal"
+  },
+  "departures": [
+    {
+      "tripInstance": "F1600@20261020",
+      "stopSequence": 1,
+      "route": {
+        "id": "F1-4055",
+        "short": "F1"
+      },
+      "headsign": "Riverside",
+      "directionId": 0,
+      "stopId": "317584",
+      "platform": null,
+      "schedDep": 1792476000,
+      "estDep": null,
+      "schedArrTo": 1792476900,
+      "estArrTo": null,
+      "status": "unknown",
+      "keepUntil": 1792478880,
+      "gps": false,
+      "vehicleId": null
+    },
+    {
+      "tripInstance": "F1655@20261020",
+      "stopSequence": 1,
+      "route": {
+        "id": "F1-4055",
+        "short": "F1"
+      },
+      "headsign": "Riverside",
+      "directionId": 0,
+      "stopId": "317584",
+      "platform": null,
+      "schedDep": 1792479300,
+      "estDep": null,
+      "schedArrTo": 1792480200,
+      "estArrTo": null,
+      "status": "scheduled",
+      "gps": false,
+      "vehicleId": null
+    }
+  ]
+}

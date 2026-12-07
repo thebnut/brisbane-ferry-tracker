@@ -4,6 +4,7 @@
  *   no tripKey, but it named some other trip: the ferry passed-stop guard must never borrow it by vehicle id for a
  *   trip that shares the vehicle id. Only a position with no trip descriptor at all may be tied by vehicle id.
  * - #3: a DUPLICATED ferry trip whose stop time the cap rejected is a scheduled row with no estimate, not LIVE.
+ * F-01 fix round 2 (Codex r2 #4): a DUPLICATED ferry trip gets the no-early guard against its shifted timetable.
  */
 import { type Departure, mergeDepartures, type RtSnapshot } from '@bft/core'
 import { fromBinary } from '@bufbuild/protobuf'
@@ -64,13 +65,14 @@ function build(
       'V',
     ),
   ],
+  now = NOW,
 ): RtSnapshot {
   const day = tripIndex(D0, TRIPS)
   day.ll = day.stops.flatMap((s) => LL[s as keyof typeof LL])
-  const decode = (es: Parameters<typeof feed>[1]) => fromBinary(FeedMessageSchema, feed(NOW, es))
+  const decode = (es: Parameters<typeof feed>[1]) => fromBinary(FeedMessageSchema, feed(now, es))
   return buildSnapshot({
     seq: 1,
-    nowMs: NOW * 1000,
+    nowMs: now * 1000,
     indexes: { ferry: new ModeIndex('ferry', [day]) },
     tripUpdates: [{ mode: 'ferry', feed: decode(tus) }],
     vehiclePositions: [{ mode: 'ferry', feed: decode(vehicles) }],
@@ -119,33 +121,33 @@ describe('vehicle provenance for the passed-stop guard (Codex r1 #2)', () => {
   })
 })
 
-describe('capped DUPLICATED ferry trip (Codex r1 #3)', () => {
-  // A duplicate of T18 started at 16:00 (so its timetable is T's), stated 48 min late at every stop.
-  const dupTu = (delay: number) => {
-    const ent = tripUpdate(
-      'dup',
-      { tripId: 'T18', startDate: D0, startTime: '18:00:00', routeId: 'F1-18', scheduleRelationship: 6 },
-      [
-        { seq: 1, stopId: 'A', depDelay: delay },
-        { seq: 2, stopId: 'B', depDelay: delay },
-        { seq: 3, stopId: 'C', depDelay: delay },
-      ],
-    )
-    ;(ent.tripUpdate as { tripProperties?: unknown }).tripProperties = {
-      tripId: 'DUP',
-      startDate: D0,
-      startTime: '16:00:00',
-    }
-    return ent
+// A duplicate of T18 started at 16:00 (so its timetable is T's), with the same delay stated at every stop.
+const dupTu = (delay: number) => {
+  const ent = tripUpdate(
+    'dup',
+    { tripId: 'T18', startDate: D0, startTime: '18:00:00', routeId: 'F1-18', scheduleRelationship: 6 },
+    [
+      { seq: 1, stopId: 'A', depDelay: delay },
+      { seq: 2, stopId: 'B', depDelay: delay },
+      { seq: 3, stopId: 'C', depDelay: delay },
+    ],
+  )
+  ;(ent.tripUpdate as { tripProperties?: unknown }).tripProperties = {
+    tripId: 'DUP',
+    startDate: D0,
+    startTime: '16:00:00',
   }
-  const rows = (snap: RtSnapshot, nowS: number) =>
-    mergeDepartures([stopDay(D0, 'A', TRIPS)], snap, {
-      nowS,
-      rtState: 'live',
-      mode: 'ferry',
-      toStopIds: new Set(['C']),
-    }).filter((d) => d.tripInstance.startsWith('rt:'))
+  return ent
+}
+const rows = (snap: RtSnapshot, nowS: number, from = 'A') =>
+  mergeDepartures([stopDay(D0, from, TRIPS)], snap, {
+    nowS,
+    rtState: 'live',
+    mode: 'ferry',
+    toStopIds: new Set(['C']),
+  }).filter((d) => d.tripInstance.startsWith('rt:'))
 
+describe('capped DUPLICATED ferry trip (Codex r1 #3)', () => {
   it('is a scheduled row with no estimate, kept as unknown past its timetable while the feed has it coming', () => {
     const snap = build([], true, [dupTu(2880)])
     const stops = snap.trips[`rt:DUP@${D0}`]?.added?.stops
@@ -162,5 +164,53 @@ describe('capped DUPLICATED ferry trip (Codex r1 #3)', () => {
     expect(rows(snap, epoch(D0, '15:55:00'))).toMatchObject([
       { status: 'live', estDep: epoch(D0, '16:10:00') },
     ])
+  })
+})
+
+describe('no early times on a DUPLICATED ferry before it leaves its first stop (Codex r2 #4)', () => {
+  const at1545 = epoch(D0, '15:45:00')
+
+  it('a duplicate timetabled to start 16:00 with a live 15:50 departure shows no earlier than 16:00 at 15:45', () => {
+    const snap = build([], true, [dupTu(-600)], at1545)
+    expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops.map((s) => [s.arr, s.dep])).toEqual([
+      [epoch(D0, '16:00:00'), epoch(D0, '16:00:00')],
+      [epoch(D0, '16:10:00'), epoch(D0, '16:10:00')],
+      [epoch(D0, '16:20:00'), epoch(D0, '16:20:00')],
+    ])
+    const [row] = rows(snap, at1545)
+    expect(row).toMatchObject({
+      status: 'live',
+      estDep: epoch(D0, '16:00:00'),
+      estArrTo: epoch(D0, '16:20:00'),
+    })
+    expect(row?.estDep).toBeGreaterThanOrEqual(epoch(D0, '16:00:00'))
+    // Without the guard the feed's 15:50 would show.
+    expect(rows(build([], false, [dupTu(-600)], at1545), at1545)).toMatchObject([
+      { estDep: epoch(D0, '15:50:00') },
+    ])
+  })
+
+  it('late estimates before departure, and early ones once it has left, are kept as the feed gives them', () => {
+    expect(rows(build([], true, [dupTu(300)], at1545), at1545)).toMatchObject([
+      { estDep: epoch(D0, '16:05:00') },
+    ])
+    // At 16:00:10 the duplicate has left its first stop: a 10-min-early B (16:00) is the feed's to give.
+    const after = epoch(D0, '16:00:10')
+    expect(rows(build([], true, [dupTu(-600)], after), after, 'B')).toMatchObject([
+      { status: 'live', estDep: epoch(D0, '16:00:00') },
+    ])
+  })
+
+  it('an ADDED ferry trip has no timetable to clamp to, so it is left as the feed gives it', () => {
+    const added = tripUpdate(
+      'add',
+      { tripId: 'NEW', startDate: D0, routeId: 'F1-18', scheduleRelationship: 1 },
+      [
+        { stopId: 'A', depTime: epoch(D0, '15:50:00') },
+        { stopId: 'C', arrTime: epoch(D0, '16:10:00') },
+      ],
+    )
+    const snap = build([], true, [added], at1545)
+    expect(snap.trips[`rt:NEW@${D0}`]?.added?.stops[0]).toMatchObject({ dep: epoch(D0, '15:50:00') })
   })
 })

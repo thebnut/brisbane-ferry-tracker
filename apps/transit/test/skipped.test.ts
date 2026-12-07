@@ -116,3 +116,16 @@ describe('skipped services', () => {
     expect(p.arrival?.dayMarker).toBe('(19/10)')
   })
 })
+
+describe('Saved offline: a ferry kept past its time (Departure.keepUntil, F-01 fix round 2)', () => {
+  it('stays, as unknown, until keepUntil has passed; any other row goes a minute after its time as before', () => {
+    const kept = dep({ schedDep: s - 25 * 60, status: 'scheduled', keepUntil: s + 23 * 60 })
+    const gone = dep({ schedDep: s - 25 * 60 })
+    const next = dep({ schedDep: s + 300 })
+    expect(asScheduled([next, gone, kept], NOW)).toEqual([
+      { ...kept, status: 'unknown', estDep: null, estArrTo: null, gps: false },
+      next,
+    ])
+    expect(asScheduled([kept], NOW + 24 * 60_000 + 1000)).toEqual([])
+  })
+})

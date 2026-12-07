@@ -143,6 +143,7 @@ describe('ferry delay cap (predictStop)', () => {
           mode,
         ),
       ).toMatchObject({ status: 'live' })
+      // Exactly the base result: no rejected time recorded (rawDep is ferry only, F-01 fix round 2).
       expect(
         predictStop(
           trip([{ seq: 1, rel: 'SCHEDULED', depDelay: 3660 }]),
@@ -152,8 +153,19 @@ describe('ferry delay cap (predictStop)', () => {
           'live',
           'dep',
           mode,
-        ).status,
-      ).toBe('scheduled')
+        ),
+      ).toEqual({ estArr: null, estDep: null, status: 'scheduled' })
+      expect(
+        predictStop(
+          trip([{ seq: 1, rel: 'SCHEDULED', arrDelay: 79 * 60, depDelay: 0 }]),
+          1,
+          sched,
+          sched,
+          'live',
+          'dep',
+          mode,
+        ),
+      ).toEqual({ estArr: null, estDep: null, status: 'scheduled' })
     }
   })
   it('still cancels and skips explicitly', () => {
@@ -333,17 +345,18 @@ describe('capped rows stay on the board (Codex r1 #1, #3: never drop an uncancel
     ts: 0,
     updates: [{ seq: 1, rel, depDelay: delay, arrDelay: delay }],
   })
-  const board = (t: RtTrip, nowS: number, mode: 'ferry' | 'train' = 'ferry'): Departure[] =>
+  const board = (t: RtTrip, nowS: number, mode: 'ferry' | 'train' | 'bus' = 'ferry'): Departure[] =>
     mergeDepartures([day], snap({ [t.key]: t }), { nowS, rtState: 'live', mode })
 
   it('a capped row shows scheduled while its timetable is ahead', () => {
+    // keepUntil (Departure, F-01 fix round 2) tells clients how long to keep it: the rejected +48 min.
     expect(board(phantom(2880), sched - 60)).toMatchObject([
-      { status: 'scheduled', estDep: null, schedDep: sched },
+      { status: 'scheduled', estDep: null, schedDep: sched, keepUntil: sched + 2880 },
     ])
   })
   it('past its timetable, it stays as unknown (no estimate) while the rejected estimate is still ahead', () => {
     expect(board(phantom(2880), sched + 25 * 60)).toMatchObject([
-      { status: 'unknown', estDep: null, schedDep: sched },
+      { status: 'unknown', estDep: null, schedDep: sched, keepUntil: sched + 2880 },
     ])
     // Until the rejected time (+48 min) has passed, plus the grace.
     expect(board(phantom(2880), sched + 2880 + 30)).toHaveLength(1)
@@ -351,14 +364,23 @@ describe('capped rows stay on the board (Codex r1 #1, #3: never drop an uncancel
   })
   it('an early rejected estimate never keeps it, and never makes it leave before its timetable', () => {
     expect(board(phantom(-1500), sched + 20)).toMatchObject([{ status: 'scheduled' }])
+    expect(board(phantom(-1500), sched + 20)[0]).not.toHaveProperty('keepUntil')
     expect(board(phantom(-1500), sched + 31)).toEqual([])
   })
-  it('the same retention applies to the 1-hour cap of other modes', () => {
+  it('bus and train keep their old behaviour: a row the 1-hour cap rejected leaves at its timetable time', () => {
     const t: RtTrip = {
       ...phantom(0),
       updates: [{ seq: 1, rel: 'SCHEDULED', arrDelay: 79 * 60, depDelay: 0 }],
     }
-    expect(board(t, sched + 600, 'train')).toMatchObject([{ status: 'unknown', estDep: null }])
+    for (const mode of ['train', 'bus'] as const) {
+      // Before its time: scheduled, no estimate, no keepUntil (as on origin/develop).
+      const [before] = board(t, sched - 60, mode)
+      expect(before).toMatchObject({ status: 'scheduled', estDep: null })
+      expect(before).not.toHaveProperty('keepUntil')
+      // Past its time plus the grace: gone, as before (no retention outside ferry).
+      expect(board(t, sched + 31, mode)).toEqual([])
+      expect(board(t, sched + 600, mode)).toEqual([])
+    }
   })
   it('a stop the GPS guard found passed (NO_DATA) leaves at its timetable, as before', () => {
     expect(board(phantom(0, 'NO_DATA'), sched + 31)).toEqual([])
@@ -410,7 +432,9 @@ describe('capped rows stay on the board (Codex r1 #1, #3: never drop an uncancel
       })
     })
     it('stay past the timetable as unknown while the rejected time is ahead, then leave', () => {
-      expect(rows(dup(sched + 2880), sched + 600)).toMatchObject([{ status: 'unknown', estDep: null }])
+      expect(rows(dup(sched + 2880), sched + 600)).toMatchObject([
+        { status: 'unknown', estDep: null, keepUntil: sched + 2880 },
+      ])
       expect(rows(dup(sched + 2880), sched + 2880 + 31)).toEqual([])
     })
     it('an uncapped duplicate stays LIVE as before', () => {

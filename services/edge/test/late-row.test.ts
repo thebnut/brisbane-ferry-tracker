@@ -254,6 +254,41 @@ describe('79-min-late ferry row (smoke round 9)', () => {
       },
     )
 
+    it.each(['train', 'bus'] as const)(
+      'a %s duplicate stop capped to its timetable is unchanged from before F-01: no `raw`, LIVE, gone at its time',
+      (mode) => {
+        const snap = dupSnap(
+          [
+            { seq: 1, stopId: UQ, depDelay: 120 },
+            { seq: 2, stopId: WEST_END, arrDelay: 79 * 60 },
+          ],
+          undefined,
+          mode,
+        )
+        // Exactly the base (origin/develop) result: the timetable, with no rejected time recorded.
+        expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops[1]).toEqual({
+          stopId: WEST_END,
+          seq: 2,
+          arr: epoch(D0, '15:20:00'),
+          dep: epoch(D0, '15:20:00'),
+        })
+        const rows = (nowS: number) =>
+          mergeDepartures([stopDay(D0, WEST_END, TRIPS[D0] ?? [])], snap, {
+            nowS,
+            rtState: 'live',
+            mode,
+          }).filter((d) => d.tripInstance === `rt:DUP@${D0}`)
+        const [row] = rows(now)
+        expect(row).toMatchObject({
+          status: 'live',
+          schedDep: epoch(D0, '15:20:00'),
+          estDep: epoch(D0, '15:20:00'),
+        })
+        expect(row).not.toHaveProperty('keepUntil')
+        expect(rows(epoch(D0, '15:20:31'))).toEqual([])
+      },
+    )
+
     it('a duplicate stop with a stated hour-plus departure delay keeps it (train)', () => {
       const snap = dupSnap(
         [

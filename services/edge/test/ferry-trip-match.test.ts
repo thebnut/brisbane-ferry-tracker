@@ -199,7 +199,11 @@ describe('F-01 real feed, 16:25 AEST 7 Dec 2026', () => {
     // the feed still has them coming: they stay, with no estimate, as "Status unknown".
     for (const id of ['39404180', '39404181'])
       expect(row(r30.after, id)).toMatchObject({ status: 'unknown', estDep: null, estArrTo: null })
-    // 39404298 may leave: its vessel is at New Farm Park, past Riverside and South Bank.
+    // And they carry keepUntil, so the boards keep them too (apps/ferry visibleRows, F-01 fix round 2).
+    expect(row(r30.after, '39404180').keepUntil).toBeGreaterThan(row(r30.after, '39404180').schedDep)
+    // 39404298 may leave: its vessel is at New Farm Park, past Riverside and South Bank. Deliberate decision (F-01 fix
+    // round 2, open to Brett's overrule): a trip GPS proves has passed the stop leaves at its timetable time like any
+    // departed trip; that is not an uncancelled-trip drop. Capped rows keep their Departure.keepUntil (below).
     for (const stop of [RIVERSIDE, SOUTH_BANK]) {
       const b = board(stop, raw, undefined, 30)
       const a = board(stop, guarded, 'ferry', 30)
