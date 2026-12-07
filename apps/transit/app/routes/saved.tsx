@@ -20,6 +20,7 @@ import {
 } from '@bft/ui'
 import {
   isNetworkAnswer,
+  isRetained,
   noLiveLabel,
   type OfflineCopy,
   retryWhenBack,
@@ -32,7 +33,7 @@ import { Link } from 'react-router'
 import { AskBox } from '../components/AskBox.tsx'
 import { TransitFooter, TransitHeader, TransitStrip } from '../components/Chrome.tsx'
 import { fetchAlerts } from '../lib/api.ts'
-import { MODE_BASES } from '../lib/modes.ts'
+import { MODE_HOMES } from '../lib/modes.ts'
 import { asOffline, useApi, useSavedDepartures } from '../lib/queries.ts'
 import { readSavedItems, type SavedItem } from '../lib/saved.ts'
 import { applyPrefs, cleanLabel, LABEL_MAX, readPrefs, writePrefs } from '../lib/saved-prefs.ts'
@@ -44,7 +45,7 @@ export function loader() {
 }
 
 export const meta: Route.MetaFunction = () => [
-  { title: 'My Transit | BrisbaneTransit' },
+  { title: 'My Transit | Brisbane Transit' },
   {
     name: 'description',
     content:
@@ -91,9 +92,12 @@ const clockDay = (epochS: number, nowMs: number) => {
   return day ? `${formatClock(epochS)} ${day}` : formatClock(epochS)
 }
 
-/** Only boardable services: a cancelled or skipped (not stopping here) one is never "next". */
+/**
+ * Only boardable services: a cancelled or skipped (not stopping here) one is never "next", nor a ferry kept past its
+ * time as "Status unknown" (@bft/ui isRetained, F-01).
+ */
 const boardable = (res: DeparturesResponse | undefined) =>
-  (res?.departures ?? []).filter((d) => d.status !== 'cancelled' && d.status !== 'skipped')
+  (res?.departures ?? []).filter((d) => d.status !== 'cancelled' && d.status !== 'skipped' && !isRetained(d))
 
 /** The card's LIVE pill: its next departure is live, from a live feed. */
 const marksLive = (res: DeparturesResponse | undefined): boolean =>
@@ -441,13 +445,13 @@ export default function Saved({ loaderData }: Route.ComponentProps) {
       Save a ferry trip, a train station or a bus stop in its tab and it shows up here, with the next
       departures from every mode in one list.{' '}
       <span className="mt-2 flex flex-wrap justify-center gap-2">
-        <Link to={MODE_BASES.ferry} className="font-semibold text-ferry-orange-deep underline">
+        <Link to={MODE_HOMES.ferry} className="font-semibold text-ferry-orange-deep underline">
           Ferry
         </Link>
-        <Link to={MODE_BASES.train} className="font-semibold text-ferry-orange-deep underline">
+        <Link to={MODE_HOMES.train} className="font-semibold text-ferry-orange-deep underline">
           Train
         </Link>
-        <Link to={MODE_BASES.bus} className="font-semibold text-ferry-orange-deep underline">
+        <Link to={MODE_HOMES.bus} className="font-semibold text-ferry-orange-deep underline">
           Bus
         </Link>
       </span>

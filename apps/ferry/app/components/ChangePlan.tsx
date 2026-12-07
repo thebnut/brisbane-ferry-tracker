@@ -7,7 +7,7 @@
  */
 import type { Departure } from '@bft/core/contract'
 import { arrivalAfter, dayMarker, formatClock, isMissingStop } from '@bft/ui'
-import { usePageCheck } from '@bft/ui/connectivity'
+import { isRetained, usePageCheck } from '@bft/ui/connectivity'
 import { Link } from 'react-router'
 import { boardState, effectiveDep, visibleRows } from '../lib/departures.ts'
 import { cleanStopName } from '../lib/names.ts'
@@ -22,9 +22,13 @@ const MAX_WAIT_S = 60 * 60
 /** How many of the first leg's next ferries are tried: a later one can arrive first (an express, a delay). */
 const FIRST_LEG_TRIES = 6
 
+/**
+ * Ferries a connection can use: not cancelled or skipped, and not one kept past its time as "Status unknown"
+ * (isRetained, F-01): it stays on the boards, but its timetable time has gone, so it is no leg of a timed plan.
+ */
 const boardable = (list: Departure[]) =>
   list
-    .filter((d) => d.status !== 'cancelled' && d.status !== 'skipped')
+    .filter((d) => d.status !== 'cancelled' && d.status !== 'skipped' && !isRetained(d))
     .sort((a, b) => effectiveDep(a) - effectiveDep(b))
 
 const arrives = (d: Departure) => {

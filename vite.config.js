@@ -4,6 +4,7 @@ import { createReadStream, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { seoShellHtml } from './src/utils/seoContent.js'
+import { stripSourceNoindex } from './scripts/source-noindex.mjs'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 const LOCAL_SCHEDULE_PATH = '/schedule-data/latest.json'
@@ -62,9 +63,18 @@ function seoShell() {
   }
 }
 
+// The source index.html is noindex for its unbuilt copy on GitHub Pages; the built app is not
+// (scripts/source-noindex.mjs). Dev server too, so it shows what the build does.
+function sourceNoindex() {
+  return {
+    name: 'source-noindex',
+    transformIndexHtml: stripSourceNoindex,
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), serveLocalSchedule(), seoShell()],
+  plugins: [react(), serveLocalSchedule(), seoShell(), sourceNoindex()],
   server: {
     proxy: {
       '/api/gtfs-proxy': {

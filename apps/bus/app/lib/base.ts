@@ -6,5 +6,9 @@
 // import.meta.env is absent under tsx (data scripts); Vite replaces the member expression statically.
 export const BASE: string = import.meta.env ? (import.meta.env.VITE_BUS_BASE ?? '') : ''
 
-/** An in-app link: "/alerts" → "/bus/alerts" inside BrisbaneTransit; "/" is this app's home. */
-export const at = (path: string): string => (BASE ? (path === '/' ? BASE : `${BASE}${path}`) : path)
+/**
+ * An in-app link: "/alerts" → "/bus/alerts" inside BrisbaneTransit; "/" is this app's home, "/bus/" there: the hub's
+ * canonical URL keeps its trailing slash (apps/transit/workers/security.ts canonicalPagePath), so a link without it
+ * would cost a 301.
+ */
+export const at = (path: string): string => (BASE ? `${BASE}${path}` : path)

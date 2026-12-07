@@ -2,10 +2,10 @@
 import type { Departure, DeparturesResponse } from '@bft/core/contract'
 import {
   arrivalAfter,
-  dropDeparted,
   formatClock,
   formatDuration,
   isExtraService,
+  keepRetained,
   type LiveState,
   liveState,
   minutesBetween,
@@ -87,7 +87,8 @@ export function rowModel(d: Departure, nowMs: number, next?: Departure): RowMode
     fact: arrival ? `arr ${arrival}` : null,
     arrival,
     journey: journeyMins != null && journeyMins > 0 ? formatDuration(journeyMins) : null,
-    minutes: boardable ? minutesUntil(dep, nowMs) : null,
+    // A row kept past its time as "Status unknown" (Departure.keepUntil) has no time to count down to.
+    minutes: boardable && !(d.status === 'unknown' && dep * 1000 < nowMs) ? minutesUntil(dep, nowMs) : null,
     time,
   }
 }
@@ -123,10 +124,14 @@ export function bannerState(states: BoardState[]): BoardState {
   return states.includes('offline') ? 'offline' : (states[0] ?? null)
 }
 
-/** Board rows for display: departed rows removed, live claims removed unless the state is live. */
+/**
+ * Board rows for display: departed rows removed, live claims removed unless the state is live. A ferry whose live
+ * estimate the server rejected stays, as "Status unknown", until its Departure.keepUntil has passed (F-01): it is
+ * never dropped at its timetable time while the feed still has it coming (@bft/ui keepRetained).
+ */
 export function visibleRows(list: Departure[], state: BoardState, nowMs: number): Departure[] {
   const rows = state == null ? list : list.map(asScheduled)
-  return dropDeparted(rows, effectiveDep, nowMs, state == null).sort(
+  return keepRetained(rows, effectiveDep, nowMs, state == null).sort(
     (a, b) => effectiveDep(a) - effectiveDep(b) || a.schedDep - b.schedDep,
   )
 }

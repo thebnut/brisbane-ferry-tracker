@@ -65,7 +65,7 @@ export function loader() {
 }
 
 export const meta: Route.MetaFunction = () => [
-  { title: 'Around you: ferries, trains and buses nearby | BrisbaneTransit' },
+  { title: 'Around you: ferries, trains and buses nearby | Brisbane Transit' },
   { name: 'robots', content: 'noindex' },
 ]
 

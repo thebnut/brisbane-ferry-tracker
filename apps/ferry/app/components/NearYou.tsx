@@ -5,7 +5,7 @@
  */
 import { nearest } from '@bft/core/geo'
 import { minutesUntil } from '@bft/ui'
-import { awaitingSeedAnswer, usePageCheck } from '@bft/ui/connectivity'
+import { awaitingSeedAnswer, isRetained, usePageCheck } from '@bft/ui/connectivity'
 import { NearPlaceRow, useReportLive } from '@bft/ui/mode-home'
 import { Link } from 'react-router'
 import { boardState, effectiveDep, visibleRows } from '../lib/departures.ts'
@@ -34,7 +34,8 @@ function Row({
   const online = useOnline()
   const state = boardState(q.data, !online, nowMs, usePageCheck())
   const rows = visibleRows(q.data?.departures ?? [], state, nowMs)
-  const d = rows.find((r) => r.status !== 'cancelled' && r.status !== 'skipped')
+  // The next ferry: not cancelled or skipped, nor one kept past its time as "Status unknown" (isRetained, F-01).
+  const d = rows.find((r) => r.status !== 'cancelled' && r.status !== 'skipped' && !isRetained(r))
   // "No more departures today" only from a live, fresh answer that says so (Codex release review r2). A failure holds
   // while it asks again (a query with no data goes back to pending, failureCount 0, R39-P2-2); an answer that isn't
   // live (stale, offline, unavailable) with nothing to show can't tell either; rows all gone since a live answer mean

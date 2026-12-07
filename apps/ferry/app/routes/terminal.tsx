@@ -31,7 +31,7 @@ import { DEPARTURE_LIMIT, fetchDepartures } from '../lib/api.ts'
 import { at } from '../lib/base.ts'
 import { validateDepartures } from '../lib/contract.server.ts'
 import { cleanStopName } from '../lib/names.ts'
-import { pageMeta, SITE_URL, terminalJsonLd, terminalMeta, terminalRoutes } from '../lib/seo.ts'
+import { pageMeta, SITE_NAME, SITE_URL, terminalJsonLd, terminalMeta, terminalRoutes } from '../lib/seo.ts'
 import { loaderEnv, settle } from '../lib/server.server.ts'
 import {
   boardHref,
@@ -157,7 +157,7 @@ export function shouldRevalidate(args: ShouldRevalidateFunctionArgs) {
 
 export const meta: Route.MetaFunction = ({ loaderData }) => {
   if (!loaderData?.terminal)
-    return [{ title: 'Page not found | Brisbane Ferry' }, { name: 'robots', content: 'noindex' }]
+    return [{ title: `Page not found | ${SITE_NAME}` }, { name: 'robots', content: 'noindex' }]
   const m = terminalMeta(loaderData.terminal, loaderData.siteUrl)
   return [
     ...pageMeta({ ...m, siteUrl: loaderData.siteUrl }),

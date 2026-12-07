@@ -349,9 +349,9 @@ export function BottomNav({ items, active, label = 'Main', renderLink }: BottomN
 export const MODE_TABS: NavItem[] = [
   { key: 'saved', label: 'My Transit', icon: 'saved', href: '/saved' },
   { key: 'nearby', label: 'Nearby', icon: 'nearby', href: '/nearby' },
-  { key: 'ferry', label: 'Ferry', icon: 'ferry', href: '/ferry' },
-  { key: 'train', label: 'Train', icon: 'train', href: '/train' },
-  { key: 'bus', label: 'Bus', icon: 'bus', href: '/bus' },
+  { key: 'ferry', label: 'Ferry', icon: 'ferry', href: '/ferry/' },
+  { key: 'train', label: 'Train', icon: 'train', href: '/train/' },
+  { key: 'bus', label: 'Bus', icon: 'bus', href: '/bus/' },
 ]
 
 /** The transit app's Mode Tabs shell: BottomNav preset with the five mode tabs. */

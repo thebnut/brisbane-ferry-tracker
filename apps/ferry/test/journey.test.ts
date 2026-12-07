@@ -10,6 +10,7 @@ import { LANDMARKS, matchLandmarks } from '@bft/core/landmarks'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { connection } from '../app/components/ChangePlan.tsx'
 import { landmarkResult } from '../app/components/PlannerSheets.tsx'
+import { visibleRows } from '../app/lib/departures.ts'
 import {
   closedNote,
   closestTerminals,
@@ -235,6 +236,29 @@ describe('the change-at connection', () => {
     expect(c?.b?.schedDep).toBe(1600)
     expect(c?.arrB).toBe(2000)
     expect(c?.wait).toBe(300)
+  })
+
+  it('at 16:25 a 16:00 ferry kept as "Status unknown" (keepUntil) stays on the board but is no leg of a plan (F-01 r3)', () => {
+    const t = (h: number, m: number) => Date.UTC(2026, 9, 18, h - 10, m) / 1000
+    const now = t(16, 25) * 1000
+    // The server's answer: the 16:00 (feed rejected at +48 min) kept until 16:48, then the 16:30.
+    const kept = d(t(16, 0), t(16, 15), { status: 'unknown', keepUntil: t(16, 48) })
+    const first = visibleRows([kept, d(t(16, 30), t(16, 45))], null, now)
+    const second = visibleRows([d(t(16, 30), t(16, 50)), d(t(17, 0), t(17, 20))], null, now)
+    // On the board, still.
+    expect(first.map((r) => r.schedDep)).toEqual([t(16, 0), t(16, 30)])
+    // Not in the plan: its 16:15 arrival is a timetable time that has gone, so it must not "connect" to the 16:30.
+    const c = connection(first, second)
+    expect(c).toMatchObject({
+      a: { schedDep: t(16, 30) },
+      arr: t(16, 45),
+      b: { schedDep: t(17, 0) },
+      arrB: t(17, 20),
+    })
+    // Only the kept one is skipped: an ordinary unknown row (a stale cancellation) is handled as before.
+    expect(connection([d(t(16, 30), t(16, 45), { status: 'unknown' })], second)?.a.schedDep).toBe(t(16, 30))
+    // A first leg with only the kept ferry has no plan at all.
+    expect(connection([kept], second)).toBeNull()
   })
 
   it('a second-leg ferry past the hour-long wait is not a connection', () => {

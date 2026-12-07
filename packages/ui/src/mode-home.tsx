@@ -15,6 +15,7 @@
  */
 
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react'
+import { isRetained } from './connectivity.ts'
 import { cx } from './cx.ts'
 import {
   arrivalAfter,
@@ -165,13 +166,17 @@ export interface CardResponse {
     headsign: string
     platform: string | null
     vehicleId: string | null
+    keepUntil?: number
   }>
 }
 
-/** Boardable services, soonest first by the time shown (a cancelled or skipped one is never "next"). */
+/**
+ * Boardable services, soonest first by the time shown (a cancelled or skipped one is never "next", nor a ferry kept
+ * past its time as "Status unknown", isRetained).
+ */
 const boardable = (res: CardResponse | undefined) =>
   (res?.departures ?? [])
-    .filter((d) => d.status !== 'cancelled' && d.status !== 'skipped')
+    .filter((d) => d.status !== 'cancelled' && d.status !== 'skipped' && !isRetained(d))
     .sort((a, b) => (a.estDep ?? a.schedDep) - (b.estDep ?? b.schedDep))
 
 /**

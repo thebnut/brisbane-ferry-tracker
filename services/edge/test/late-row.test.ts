@@ -4,7 +4,7 @@
  * Clamping the stated departure to that ETA showed a LIVE departure the feed never gave. These run a crafted feed
  * through the hub's buildSnapshot and core's mergeDepartures, as the Worker does.
  */
-import { type Departure, mergeDepartures, type RtSnapshot } from '@bft/core'
+import { type Departure, type Mode, mergeDepartures, type RtSnapshot } from '@bft/core'
 import { fromBinary } from '@bufbuild/protobuf'
 import { describe, expect, it } from 'vitest'
 import { type SynthTrip, stopDay, tripIndex } from '../../../packages/core/test/helpers.ts'
@@ -192,8 +192,8 @@ describe('79-min-late ferry row (smoke round 9)', () => {
   describe('Codex r2', () => {
     const dupTrip = { tripId: 'F1-1415', rel: 6 }
     const dupProps = { tripId: 'DUP', startDate: D0, startTime: '15:15:00' }
-    const dupSnap = (stus: Stu, vehicles?: Parameters<typeof feed>[1]) => {
-      const index = new ModeIndex('ferry', [tripIndex(D0, TRIPS[D0] ?? [])])
+    const dupSnap = (stus: Stu, vehicles?: Parameters<typeof feed>[1], mode: Mode = 'ferry') => {
+      const index = new ModeIndex(mode, [tripIndex(D0, TRIPS[D0] ?? [])])
       const ent = tripUpdate(
         'd',
         { tripId: dupTrip.tripId, startDate: D0, startTime: '14:15:00', scheduleRelationship: dupTrip.rel },
@@ -203,9 +203,9 @@ describe('79-min-late ferry row (smoke round 9)', () => {
       return buildSnapshot({
         seq: 1,
         nowMs: now * 1000,
-        indexes: { ferry: index },
-        tripUpdates: [{ mode: 'ferry', feed: fromBinary(FeedMessageSchema, feed(now, [ent])) }],
-        vehiclePositions: [{ mode: 'ferry', feed: fromBinary(FeedMessageSchema, feed(now, vehicles ?? [])) }],
+        indexes: { [mode]: index },
+        tripUpdates: [{ mode, feed: fromBinary(FeedMessageSchema, feed(now, [ent])) }],
+        vehiclePositions: [{ mode, feed: fromBinary(FeedMessageSchema, feed(now, vehicles ?? [])) }],
         alerts: [],
       }).snapshot
     }
@@ -242,17 +242,99 @@ describe('79-min-late ferry row (smoke round 9)', () => {
         // The duplicate starts 15:15, so its West End timetable is 15:20; the stated origin delay is kept.
         expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops).toEqual([
           { stopId: UQ, seq: 1, arr: epoch(D0, '15:17:00'), dep: epoch(D0, '15:17:00') },
-          { stopId: WEST_END, seq: 2, arr: epoch(D0, '15:20:00'), dep: epoch(D0, '15:20:00') },
+          // `raw`: the rejected 16:39, so readers show this stop as scheduled (F-01 fix round 1).
+          {
+            stopId: WEST_END,
+            seq: 2,
+            arr: epoch(D0, '15:20:00'),
+            dep: epoch(D0, '15:20:00'),
+            raw: epoch(D0, '16:39:00'),
+          },
         ])
       },
     )
 
-    it('a duplicate stop with a stated hour-plus departure delay keeps it', () => {
+    it.each(['train', 'bus'] as const)(
+      'a %s duplicate stop capped to its timetable is unchanged from before F-01: no `raw`, LIVE, gone at its time',
+      (mode) => {
+        const snap = dupSnap(
+          [
+            { seq: 1, stopId: UQ, depDelay: 120 },
+            { seq: 2, stopId: WEST_END, arrDelay: 79 * 60 },
+          ],
+          undefined,
+          mode,
+        )
+        // Exactly the base (origin/develop) result: the timetable, with no rejected time recorded.
+        expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops[1]).toEqual({
+          stopId: WEST_END,
+          seq: 2,
+          arr: epoch(D0, '15:20:00'),
+          dep: epoch(D0, '15:20:00'),
+        })
+        const rows = (nowS: number) =>
+          mergeDepartures([stopDay(D0, WEST_END, TRIPS[D0] ?? [])], snap, {
+            nowS,
+            rtState: 'live',
+            mode,
+          }).filter((d) => d.tripInstance === `rt:DUP@${D0}`)
+        const [row] = rows(now)
+        expect(row).toMatchObject({
+          status: 'live',
+          schedDep: epoch(D0, '15:20:00'),
+          estDep: epoch(D0, '15:20:00'),
+        })
+        expect(row).not.toHaveProperty('keepUntil')
+        expect(rows(epoch(D0, '15:20:31'))).toEqual([])
+      },
+    )
+
+    it.each(['train', 'bus'] as const)(
+      'a %s duplicate whose updates name stops by stop_id only is unchanged from before F-01 (no timetable lookup)',
+      (mode) => {
+        const snap = dupSnap(
+          [
+            { stopId: UQ, depTime: epoch(D0, '15:15:00') },
+            { stopId: WEST_END, arrTime: epoch(D0, '16:39:00'), depTime: epoch(D0, '16:39:00') },
+          ],
+          undefined,
+          mode,
+        )
+        // The feed's times exactly, as on origin/develop: stop-id-only resolution is ferry only (F-01 fix round 3).
+        expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops).toEqual([
+          { stopId: UQ, seq: 1, arr: epoch(D0, '15:15:00'), dep: epoch(D0, '15:15:00') },
+          { stopId: WEST_END, seq: 2, arr: epoch(D0, '16:39:00'), dep: epoch(D0, '16:39:00') },
+        ])
+      },
+    )
+
+    it('a duplicate stop with a stated hour-plus departure delay keeps it (train)', () => {
+      const snap = dupSnap(
+        [
+          { seq: 1, stopId: UQ, depDelay: 0 },
+          { seq: 2, stopId: WEST_END, depDelay: 79 * 60 },
+        ],
+        undefined,
+        'train',
+      )
+      expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops[1]).toMatchObject({ dep: epoch(D0, '16:39:00') })
+    })
+
+    it('a ferry duplicate stop more than 20 min off its timetable falls back to it, stated or not (F-01)', () => {
       const snap = dupSnap([
         { seq: 1, stopId: UQ, depDelay: 0 },
         { seq: 2, stopId: WEST_END, depDelay: 79 * 60 },
       ])
-      expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops[1]).toMatchObject({ dep: epoch(D0, '16:39:00') })
+      expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops[1]).toMatchObject({
+        arr: epoch(D0, '15:20:00'),
+        dep: epoch(D0, '15:20:00'),
+      })
+      // Within 20 min, a stated ferry delay is kept.
+      const ok = dupSnap([
+        { seq: 1, stopId: UQ, depDelay: 0 },
+        { seq: 2, stopId: WEST_END, depDelay: 19 * 60 },
+      ])
+      expect(ok.trips[`rt:DUP@${D0}`]?.added?.stops[1]).toMatchObject({ dep: epoch(D0, '15:39:00') })
     })
 
     it("a vehicle whose start_time isn't the duplicate's is not attached to it (#3)", () => {

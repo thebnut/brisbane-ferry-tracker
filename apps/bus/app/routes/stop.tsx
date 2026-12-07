@@ -38,7 +38,7 @@ import { isActive, leavingFrom, routesIn } from '../lib/departures.ts'
 import { useApi } from '../lib/mode.ts'
 import { liveView, refreshOfflineCopy, useAlerts, useDepartures } from '../lib/queries.ts'
 import { cachedRouteIndex } from '../lib/route-index.server.ts'
-import { pageMeta, SITE_URL, stopJsonLd, stopMetaTags } from '../lib/seo.ts'
+import { pageMeta, SITE_NAME, SITE_URL, stopJsonLd, stopMetaTags } from '../lib/seo.ts'
 import { fixtureFallbackOn, loaderEnv, settle } from '../lib/server.server.ts'
 import { canonicalStopId, routeHref, routeShortOf, stopHref, stopMeta } from '../lib/stops.ts'
 import { hasTimetableCopy, pushRecent, useSavedStops } from '../lib/storage.ts'
@@ -155,7 +155,7 @@ export function shouldRevalidate(args: ShouldRevalidateFunctionArgs) {
 
 export const meta: Route.MetaFunction = ({ loaderData }) => {
   if (!loaderData?.stopId)
-    return [{ title: 'Stop not found | BrisbaneBus' }, { name: 'robots', content: 'noindex' }]
+    return [{ title: `Stop not found | ${SITE_NAME}` }, { name: 'robots', content: 'noindex' }]
   const name = loaderData.departures?.stop.name ?? `Stop ${loaderData.stopId}`
   const routes = loaderData.departures ? routesIn(loaderData.departures.departures) : []
   const m = stopMetaTags(loaderData.stopId, name, routes, loaderData.siteUrl)

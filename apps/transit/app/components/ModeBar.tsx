@@ -56,5 +56,5 @@ const MODE_NAMES: Record<string, string> = { ferry: 'Ferry', train: 'Train', bus
 /** The phone header's back link from a page under a mode ("‹ Train" from a station); null on a top-level page. */
 export function parentOf(pathname: string): { href: string; label: string } | null {
   const mode = /^\/(ferry|train|bus)\/./.exec(pathname)?.[1]
-  return mode ? { href: `/${mode}`, label: MODE_NAMES[mode] as string } : null
+  return mode ? { href: `/${mode}/`, label: MODE_NAMES[mode] as string } : null
 }

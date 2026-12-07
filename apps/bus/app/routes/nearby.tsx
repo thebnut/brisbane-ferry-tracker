@@ -21,7 +21,7 @@ import {
 import { useGeoTiles } from '../lib/geo-queries.ts'
 import { useApi } from '../lib/mode.ts'
 import { useStopIndex } from '../lib/queries.ts'
-import { pageMeta, SITE_URL } from '../lib/seo.ts'
+import { pageMeta, SITE_NAME, SITE_URL } from '../lib/seo.ts'
 import { getEnv } from '../lib/server.server.ts'
 import { stopHref } from '../lib/stops.ts'
 import { useNow } from '../lib/useNow.ts'
@@ -34,7 +34,7 @@ export function loader({ context }: Route.LoaderArgs) {
 
 export const meta: Route.MetaFunction = ({ loaderData }) =>
   pageMeta({
-    title: 'Bus stops near me - live departures | BrisbaneBus',
+    title: `Bus stops near me - live departures | ${SITE_NAME}`,
     description: 'Find the Brisbane bus stops nearest to you and their next buses.',
     url: `${loaderData?.siteUrl ?? SITE_URL}/nearby`,
     // Depends on where you are: not a page for search (release 24, as BrisbaneTransit's own Nearby).

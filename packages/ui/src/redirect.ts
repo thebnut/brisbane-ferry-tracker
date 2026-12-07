@@ -299,7 +299,7 @@ const escapeHtml = (s: string) =>
  */
 export function handoffPage(location: string, mode: RedirectMode, nonce: string): Response {
   const href = escapeHtml(location)
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${BRAND[mode]} is now part of BrisbaneTransit</title><noscript><meta http-equiv="refresh" content="0;url=${href}"></noscript></head><body><p>${BRAND[mode]} is now part of BrisbaneTransit. <a id="bft-go" href="${href}">Continue to BrisbaneTransit</a></p><script nonce="${escapeHtml(nonce)}">${handoffScript(mode)}</script></body></html>`
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${BRAND[mode]} is now part of Brisbane Transit</title><noscript><meta http-equiv="refresh" content="0;url=${href}"></noscript></head><body><p>${BRAND[mode]} is now part of Brisbane Transit. <a id="bft-go" href="${href}">Continue to Brisbane Transit</a></p><script nonce="${escapeHtml(nonce)}">${handoffScript(mode)}</script></body></html>`
   return new Response(html, {
     status: 200,
     headers: {
