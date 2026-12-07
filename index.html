@@ -10,6 +10,9 @@
     <script src="/ga-config.js"></script>
     
     <meta charset="UTF-8" />
+    <!-- Unbuilt, this file is what GitHub Pages serves at thebnut.github.io/brisbane-ferry-tracker/ (Pages only hosts
+         schedule-data there), so it is noindex. The Vite build removes this one tag (scripts/source-noindex.mjs). -->
+    <meta name="robots" content="noindex, nofollow" data-source-only="" />
     <!-- Capacitor-context CSP fallback. Mirrors vercel.json CSP, plus capacitor:// + ionic:// origins
          and 'unsafe-inline' on script-src for Capacitor bootstrap. On the web, the stricter vercel.json
          header also applies and the browser enforces the intersection, so this does not weaken web security. -->

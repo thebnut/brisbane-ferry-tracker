@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { isPreviewBuild, PREVIEW_ROBOTS_TXT, previewHtml, transitCanonical } from '../preview-seo.mjs';
+import { stripSourceNoindex } from '../source-noindex.mjs';
 
 test('only a Vercel build that is not production is a preview', () => {
   assert.equal(isPreviewBuild({ VERCEL_ENV: 'preview' }), true);
@@ -30,7 +31,8 @@ test('robots.txt disallows everything', () => {
 });
 
 test('index.html: noindex once, canonical and og:url on BrisbaneTransit', () => {
-  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  // As postbuild sees it: built, so without the source's own noindex (scripts/source-noindex.mjs).
+  const html = stripSourceNoindex(readFileSync(new URL('../../index.html', import.meta.url), 'utf8'));
   const out = previewHtml(html);
   assert.match(out, /<link rel="canonical" href="https:\/\/brisbanetransit\.com\/ferry\/" \/>/);
   assert.match(out, /<meta property="og:url" content="https:\/\/brisbanetransit\.com\/ferry\/" \/>/);
