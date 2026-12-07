@@ -381,7 +381,18 @@ export const RtTrip = z.object({
       headsign: z.string(),
       directionId: z.union([z.literal(0), z.literal(1), z.literal(-1)]),
       stops: z.array(
-        z.object({ stopId: z.string(), seq: z.number().int(), arr: z.number().int(), dep: z.number().int() }),
+        z.object({
+          stopId: z.string(),
+          seq: z.number().int(),
+          arr: z.number().int(),
+          dep: z.number().int(),
+          /**
+           * Set when a cap rejected the feed's departure here (a DUPLICATED trip's timetable fallback): `arr` / `dep`
+           * are then the duplicate's timetable, shown as scheduled, and `raw` is the rejected departure, used only to
+           * keep the row on a board while it is still ahead. Optional and additive.
+           */
+          raw: z.number().int().optional(),
+        }),
       ),
     })
     .optional(),

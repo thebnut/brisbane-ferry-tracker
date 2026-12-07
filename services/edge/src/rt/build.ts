@@ -402,13 +402,16 @@ function resolveAdded(
     // Same trust rule as predictStop: an hour-plus departure delay the feed doesn't state as this stop's departure
     // (taken from the arrival, or pushed there by the clamp) falls back to the duplicate's timetable at this stop.
     // A ferry's departure more than FERRY_MAX_DELAY_S off falls back whether stated or not.
+    // The stop then records the rejected departure (`raw`), so readers show it as scheduled, not live.
     const off = timetable ? Math.abs(depOut - timetable.dep) : 0
+    let raw: number | undefined
     if (
       timetable &&
       (idx.mode === 'ferry'
         ? off > FERRY_MAX_DELAY_S
         : !(depStated && depOut === dep) && off > maxUnstatedDelayS(idx.mode))
     ) {
+      raw = depOut
       arr = timetable.arr
       depOut = timetable.dep
     }
@@ -417,6 +420,7 @@ function resolveAdded(
       seq: has(u, 'stopSequence') ? u.stopSequence : stops.length + 1,
       arr,
       dep: depOut,
+      ...(raw != null ? { raw } : {}),
     })
   }
   if (stops.length < 2) return null
@@ -616,6 +620,11 @@ export function buildSnapshot(input: BuildInput): BuildResult {
   }
 
   const vehicles: Vehicle[] = []
+  /**
+   * Vehicles whose position carried no trip descriptor at all. Only these may be tied to a trip by vehicle id (the
+   * ferry passed-stop guard): one with no tripKey whose descriptor failed matching named some other run.
+   */
+  const tripless = new Set<Vehicle>()
   for (const { mode: feedMode, feed } of input.vehiclePositions) {
     const headerTs = feed.header ? num(feed.header.timestamp) : 0
     for (const ent of feed.entity) {
@@ -677,12 +686,13 @@ export function buildSnapshot(input: BuildInput): BuildResult {
       if (has(vp, 'currentStatus')) v.status = VehiclePosition_VehicleStopStatus[vp.currentStatus]
       if (vp.stopId) v.stopId = vp.stopId
       vehicles.push(v)
+      if (!desc.tripId && !desc.routeId && !desc.startTime && !desc.startDate) tripless.add(v)
     }
   }
 
   if (input.ferryGuards !== false) {
     const idx = input.indexes.ferry
-    if (idx) guardFerryTrips(trips, tripModes, idx, vehicles, nowS)
+    if (idx) guardFerryTrips(trips, tripModes, idx, vehicles, tripless, nowS)
   }
 
   const staticGeneration: Partial<Record<Mode, string>> = {}
@@ -723,15 +733,19 @@ function guardFerryTrips(
   tripModes: Map<string, Mode>,
   idx: ModeIndex,
   vehicles: Vehicle[],
+  tripless: ReadonlySet<Vehicle>,
   nowS: number,
 ): void {
   const coords: StopCoords = idx.coords
+  const isTripless = (v: Vehicle) => tripless.has(v)
   // One pass over the vehicles (a combined feed carries every mode's): by the trip their position names, and those
-  // naming no trip by vehicle id. guardFerryTrip then picks the ones that speak for each trip (vesselsFor).
+  // whose position named no trip at all by vehicle id. A vehicle whose descriptor failed matching is in neither: it
+  // named some other run. guardFerryTrip then picks the ones that speak for each trip (vesselsFor).
   const byTrip = new Map<string, Vehicle[]>()
   const byId = new Map<string, Vehicle[]>()
   for (const v of vehicles) {
     if (v.mode != null && v.mode !== 'ferry') continue
+    if (v.tripKey == null && !tripless.has(v)) continue
     const [m, k] = v.tripKey != null ? [byTrip, v.tripKey] : [byId, v.id]
     const list = m.get(k)
     if (list) list.push(v)
@@ -745,7 +759,7 @@ function guardFerryTrips(
       .map(([seq, s]) => ({ seq, stopId: s.stopId, arr: s.arrEpoch, dep: s.depEpoch }))
       .sort((a, b) => a.seq - b.seq)
     const candidates = [...(byTrip.get(key) ?? []), ...((rec.vehicleId && byId.get(rec.vehicleId)) || [])]
-    const guarded = guardFerryTrip(rec, pattern, candidates, coords, nowS)
+    const guarded = guardFerryTrip(rec, pattern, candidates, coords, nowS, isTripless)
     if (guarded !== rec) trips[key] = guarded
   }
 }

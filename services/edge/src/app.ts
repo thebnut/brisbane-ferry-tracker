@@ -514,7 +514,8 @@ export function createApp(deps: AppDeps): Hono<Env> {
         tripInstance,
         route: added.route,
         headsign: addedTripHeadsign(added, (id) => stopNameFor(stations, id)),
-        status: 'live',
+        // Live unless every stop's time was capped back to the duplicate's timetable.
+        status: stops.some((s) => s.status === 'live') ? 'live' : 'scheduled',
         vehicle,
         stops: await named(stops),
       }

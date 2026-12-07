@@ -242,7 +242,14 @@ describe('79-min-late ferry row (smoke round 9)', () => {
         // The duplicate starts 15:15, so its West End timetable is 15:20; the stated origin delay is kept.
         expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops).toEqual([
           { stopId: UQ, seq: 1, arr: epoch(D0, '15:17:00'), dep: epoch(D0, '15:17:00') },
-          { stopId: WEST_END, seq: 2, arr: epoch(D0, '15:20:00'), dep: epoch(D0, '15:20:00') },
+          // `raw`: the rejected 16:39, so readers show this stop as scheduled (F-01 fix round 1).
+          {
+            stopId: WEST_END,
+            seq: 2,
+            arr: epoch(D0, '15:20:00'),
+            dep: epoch(D0, '15:20:00'),
+            raw: epoch(D0, '16:39:00'),
+          },
         ])
       },
     )

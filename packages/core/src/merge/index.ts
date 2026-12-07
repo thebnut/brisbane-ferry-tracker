@@ -68,21 +68,36 @@ export function addedTripHeadsign(
 
 /**
  * The trip stops of an ADDED / DUPLICATED trip (/v1/{mode}/trips/rt:…): live estimates and no timetable, so no
- * client can measure a delay against it.
+ * client can measure a delay against it. A duplicate's stop whose estimate a cap rejected (`raw`) shows its
+ * timetable instead, as scheduled.
  */
 export function addedTripStops(added: AddedTrip): TripStop[] {
-  return added.stops.map((s) => ({
-    stopId: s.stopId,
-    stopSequence: s.seq,
-    schedArr: null,
-    schedDep: null,
-    estArr: s.arr,
-    // Same rule as predictStop: a vehicle can't leave a stop before it arrives there.
-    estDep: Math.max(s.dep, s.arr),
-    status: 'live',
-    pickup: 0,
-    dropOff: 0,
-  }))
+  return added.stops.map((s) =>
+    s.raw != null
+      ? {
+          stopId: s.stopId,
+          stopSequence: s.seq,
+          schedArr: s.arr,
+          schedDep: s.dep,
+          estArr: null,
+          estDep: null,
+          status: 'scheduled',
+          pickup: 0,
+          dropOff: 0,
+        }
+      : {
+          stopId: s.stopId,
+          stopSequence: s.seq,
+          schedArr: null,
+          schedDep: null,
+          estArr: s.arr,
+          // Same rule as predictStop: a vehicle can't leave a stop before it arrives there.
+          estDep: Math.max(s.dep, s.arr),
+          status: 'live',
+          pickup: 0,
+          dropOff: 0,
+        },
+  )
 }
 
 /**
@@ -106,6 +121,13 @@ export function platformChange(
   if (!other || (scheduled.key == null && other.key == null)) return null
   return { stopId: other.id, platform: other.platform ?? null }
 }
+
+/**
+ * A row past its timetable stays while a cap-rejected estimate (`raw`) is still ahead of `cutoff`. An early rejected
+ * estimate never makes a row leave before its timetable.
+ */
+const retained = (raw: number | undefined, sched: number, cutoff: number): boolean =>
+  raw != null && Math.max(raw, sched) >= cutoff
 
 export function vehiclesByTrip(vehicles: Vehicle[]): Map<string, Vehicle> {
   const m = new Map<string, Vehicle>()
@@ -160,8 +182,15 @@ export function mergeDepartures(
       const schedDep = gtfsToEpoch(day.serviceDate, depS)
       const schedArr = gtfsToEpoch(day.serviceDate, arrS)
       const p = predictStop(rtTrip, seq, schedArr, schedDep, opts.rtState, 'dep', opts.mode)
+      let status = p.status
       const effective = p.estDep ?? schedDep
-      if (effective < opts.nowS - grace) continue
+      if (effective < opts.nowS - grace) {
+        // Never drop an uncancelled trip at its timetable time while the feed, whose estimate a cap rejected, still
+        // has it coming: keep the row, with no estimate and status unknown, until that rejected time has passed too.
+        // A stop the hub found already passed by GPS carries no estimate (NO_DATA), so it leaves at its timetable.
+        if (!retained(p.rawDep, schedDep, opts.nowS - grace)) continue
+        status = 'unknown'
+      }
 
       let schedArrTo: number | null = null
       let estArrTo: number | null = null
@@ -196,7 +225,7 @@ export function mergeDepartures(
         estDep: p.estDep,
         schedArrTo,
         estArrTo,
-        status: p.status,
+        status,
         gps: vehicle != null && opts.rtState === 'live',
         vehicleId: vehicle?.id ?? rtTrip?.vehicleId ?? null,
       }
@@ -235,7 +264,8 @@ export function mergeDepartures(
 
 /**
  * Rows for ADDED / DUPLICATED trips that have no static events (Codex PR38 #2). The hub only publishes these when
- * their stop list resolved; times are RT predictions, so the rows are live by construction.
+ * their stop list resolved; times are RT predictions, so the rows are live, except a duplicate's stop whose time a
+ * cap rejected (`raw`), which shows its timetable as scheduled.
  */
 function addedTripRows(
   days: StaticStopDay[],
@@ -271,13 +301,23 @@ function addedTripRows(
     let chosen: Departure | null = null
     for (let i = 0; i < added.stops.length; i++) {
       const s = added.stops[i] as (typeof added.stops)[number]
-      if (!boarding.has(s.stopId) || s.dep < opts.nowS - grace) continue
+      if (!boarding.has(s.stopId)) continue
+      // A capped stop (`raw`: a cap rejected the feed's time, see the contract) shows its timetable as scheduled; it
+      // stays past that timetable, as unknown, while the rejected time is still ahead (same rule as timetabled rows).
+      const capped = s.raw != null
+      let status: Departure['status'] = capped ? 'scheduled' : 'live'
+      if (s.dep < opts.nowS - grace) {
+        if (!retained(s.raw, s.dep, opts.nowS - grace)) continue
+        status = 'unknown'
+      }
       if (avoid?.size && added.stops.slice(i + 1).some((d) => avoid.has(d.stopId))) continue
       let arrTo: number | null = null
+      let estArrTo: number | null = null
       if (to) {
         const dest = added.stops.slice(i + 1).find((d) => to.has(d.stopId))
         if (!dest) continue
         arrTo = dest.arr
+        estArrTo = dest.raw != null ? null : dest.arr
       }
       const vehicle = vehicles.get(trip.key)
       const row: Departure = {
@@ -289,10 +329,10 @@ function addedTripRows(
         stopId: s.stopId,
         platform: platforms.get(s.stopId) ?? null,
         schedDep: s.dep,
-        estDep: s.dep,
+        estDep: capped ? null : s.dep,
         schedArrTo: arrTo,
-        estArrTo: arrTo,
-        status: 'live',
+        estArrTo,
+        status,
         gps: vehicle != null,
         vehicleId: vehicle?.id ?? trip.vehicleId ?? null,
       }

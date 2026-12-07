@@ -61,14 +61,29 @@ export function terminalAt(lat: number, lon: number, coords: StopCoords): string
 }
 
 /**
- * The positions that speak for `trip`: vehicles whose position names this trip, and a vehicle with no trip of its own
- * that the trip update names. A vehicle whose position names another trip is on that one, not this.
+ * Which vehicles' positions carried no trip assignment at all (no trip descriptor). A position without a tripKey may
+ * instead have named a trip that failed matching (another run, an unknown trip_id): that vehicle is on some other
+ * trip, so it must never be borrowed by vehicle id. Default: none qualifies.
  */
-export function vesselsFor(trip: RtTrip, vehicles: readonly Vehicle[]): Vehicle[] {
+export type Tripless = (v: Vehicle) => boolean
+const NONE_TRIPLESS: Tripless = () => false
+
+/**
+ * The positions that speak for `trip`: vehicles whose position names this trip, and a vehicle whose position names no
+ * trip at all (`tripless`) that the trip update names. A vehicle whose position names another trip, matched or not,
+ * is on that one, not this.
+ */
+export function vesselsFor(
+  trip: RtTrip,
+  vehicles: readonly Vehicle[],
+  tripless: Tripless = NONE_TRIPLESS,
+): Vehicle[] {
   return vehicles.filter(
     (v) =>
       (v.mode == null || v.mode === 'ferry') &&
-      (v.tripKey != null ? v.tripKey === trip.key : trip.vehicleId != null && v.id === trip.vehicleId),
+      (v.tripKey != null
+        ? v.tripKey === trip.key
+        : trip.vehicleId != null && v.id === trip.vehicleId && tripless(v)),
   )
 }
 
@@ -102,7 +117,7 @@ export function passedBefore(
 
 /**
  * Apply the passed-stop and no-early guards to one matched ferry trip. Returns the record unchanged (same object)
- * when neither applies. `pattern` is the trip's static stops in stop_sequence order.
+ * when neither applies. `pattern` is the trip's static stops in stop_sequence order; `tripless` as in vesselsFor.
  */
 export function guardFerryTrip(
   trip: RtTrip,
@@ -110,12 +125,13 @@ export function guardFerryTrip(
   vehicles: readonly Vehicle[],
   coords: StopCoords,
   nowS: number,
+  tripless: Tripless = NONE_TRIPLESS,
 ): RtTrip {
   if (trip.rel !== 'SCHEDULED' && trip.rel !== 'REPLACEMENT') return trip
   if (trip.added || pattern.length === 0 || trip.updates.length === 0) return trip
   const origin = pattern[0] as PatternStop
 
-  const reached = passedBefore(pattern, vesselsFor(trip, vehicles), coords, nowS)
+  const reached = passedBefore(pattern, vesselsFor(trip, vehicles, tripless), coords, nowS)
   if (reached != null && reached > origin.seq) {
     // Every stop before `reached` shows the timetable: a NO_DATA update stops both its own estimate and any upstream
     // delay propagating into it. A SKIPPED stop is still not stopping there.

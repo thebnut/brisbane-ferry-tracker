@@ -630,6 +630,8 @@ describe('Codex PR38 review regressions', () => {
       estArr: null,
       estDep: null,
       status: 'scheduled',
+      // The rejected estimate, kept only so a board doesn't drop the row at its timetable (F-01 fix round 1).
+      rawDep: 1000 + 79 * 60,
     })
   })
 

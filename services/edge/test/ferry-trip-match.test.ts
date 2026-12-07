@@ -189,28 +189,41 @@ describe('F-01 real feed, 16:25 AEST 7 Dec 2026', () => {
     expect(row(after.sb, '39404228')).toMatchObject({ status: 'live' })
   })
 
-  it('drops no trip: the same trip instances at Riverside and South Bank with and without the guards', () => {
+  it('drops no trip at the production 30 s grace: capped rows stay as unknown, only a GPS-proven departure leaves', () => {
+    // Brett's rule: never drop a trip from the board without an explicit cancellation (Codex r1 #1).
+    const r30 = {
+      before: board(RIVERSIDE, raw, undefined, 30),
+      after: board(RIVERSIDE, guarded, 'ferry', 30),
+    }
+    // 39404180 (+48 min) and 39404181 (F11, +22 min) are capped, their timetables (16:00, 16:04) already gone, but
+    // the feed still has them coming: they stay, with no estimate, as "Status unknown".
+    for (const id of ['39404180', '39404181'])
+      expect(row(r30.after, id)).toMatchObject({ status: 'unknown', estDep: null, estArrTo: null })
+    // 39404298 may leave: its vessel is at New Farm Park, past Riverside and South Bank.
+    for (const stop of [RIVERSIDE, SOUTH_BANK]) {
+      const b = board(stop, raw, undefined, 30)
+      const a = board(stop, guarded, 'ferry', 30)
+      const key = (d: Departure) => `${d.tripInstance}#${d.stopSequence}`
+      const kept = new Set(a.map(key))
+      const gone = b.filter((d) => !kept.has(key(d))).map((d) => d.tripInstance.slice(0, 8))
+      expect(gone).toEqual(['39404298'])
+      // And nothing appears that wasn't there.
+      const was = new Set(b.map(key))
+      expect(a.every((d) => was.has(key(d)))).toBe(true)
+    }
+    expect(row(board(SOUTH_BANK, guarded, 'ferry', 30), '39404180')).toMatchObject({ status: 'unknown' })
+    // The departed row leaves only because GPS proved it: on the snapshot without coordinates it stays as unknown.
+    expect(row(board(RIVERSIDE, snapshot(true, false), 'ferry', 30), '39404298')).toMatchObject({
+      status: 'unknown',
+      estDep: null,
+    })
+  })
+
+  it('the guards keep every trip instance at Riverside and South Bank (whole afternoon)', () => {
     for (const k of ['riv', 'sb'] as const) {
       const keys = (ds: Departure[]) => ds.map((d) => `${d.tripInstance}#${d.stopSequence}`).sort()
       expect(keys(after[k])).toEqual(keys(before[k]))
       expect(after[k].length).toBeGreaterThan(20)
-    }
-  })
-
-  it('with the default 30 s grace, the only rows that leave the board are past their timetabled departure', () => {
-    for (const stop of [RIVERSIDE, SOUTH_BANK]) {
-      const b = board(stop, raw, undefined, 30)
-      const a = board(stop, guarded, 'ferry', 30)
-      const kept = new Set(a.map((d) => d.tripInstance))
-      for (const d of b) {
-        if (kept.has(d.tripInstance)) continue
-        // A downgraded row falls back to its timetable, which had already gone (the vessel really left).
-        expect(d.schedDep).toBeLessThan(NOW_S - 30)
-        expect(d.status).toBe('live')
-      }
-      // And nothing appears that wasn't there.
-      const was = new Set(b.map((d) => d.tripInstance))
-      expect(a.every((d) => was.has(d.tripInstance))).toBe(true)
     }
   })
 

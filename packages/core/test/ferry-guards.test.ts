@@ -4,20 +4,26 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  addedTripStops,
+  type Departure,
   FERRY_GPS_MAX_AGE_S,
   FERRY_MAX_DELAY_S,
+  gtfsToEpoch,
   guardFerryTrip,
   MAX_UNSTATED_DELAY_S,
   maxUnstatedDelayS,
+  mergeDepartures,
   type PatternStop,
   passedBefore,
   predictStop,
+  type RtSnapshot,
   type RtStopUpdate,
   type RtTrip,
   terminalAt,
   type Vehicle,
   vesselsFor,
 } from '../src/index.ts'
+import { stopDay } from './helpers.ts'
 
 const COORDS = new Map<string, readonly [number, number]>([
   ['321666', [-27.475897, 153.022276]], // South Bank
@@ -98,6 +104,7 @@ describe('ferry delay cap (predictStop)', () => {
         estArr: null,
         estDep: null,
         status: 'scheduled',
+        rawDep: sched + d, // kept for board retention only, never displayed
       })
     // The destination ('arr') side too.
     expect(predictStop(stated(1500), 1, sched, sched, 'live', 'arr', 'ferry').status).toBe('scheduled')
@@ -224,9 +231,23 @@ describe('passed-stop guard (GPS)', () => {
   it('uses the vessel whose position names the trip, never one whose position names another trip', () => {
     const t = trip(PHANTOM, { vehicleId: 'V1' })
     expect(vesselsFor(t, [at('317588', now, { tripKey: 'OTHER@20261207' })])).toEqual([])
-    // A position with no trip of its own counts when the trip update names that vessel.
-    expect(vesselsFor(t, [at('317588', now, { tripKey: undefined })])).toHaveLength(1)
-    expect(vesselsFor(t, [at('317588', now, { tripKey: undefined, id: 'V9' })])).toEqual([])
+    // A position that named no trip at all counts when the trip update names that vessel (the caller says which).
+    const none = at('317588', now, { tripKey: undefined })
+    expect(vesselsFor(t, [none], () => true)).toHaveLength(1)
+    expect(vesselsFor(t, [at('317588', now, { tripKey: undefined, id: 'V9' })], () => true)).toEqual([])
+    // Without a trip key but with a trip descriptor that failed matching (another run, an unknown trip_id), the
+    // vessel is on some other trip: never borrowed by vehicle id (Codex r1 #2). That is also the default.
+    expect(vesselsFor(t, [none], () => false)).toEqual([])
+    expect(vesselsFor(t, [none])).toEqual([])
+    expect(guardFerryTrip(t, PATTERN, [none], COORDS, now).updates).toEqual(PHANTOM)
+    expect(
+      passedBefore(
+        PATTERN,
+        vesselsFor(t, [none], () => true),
+        COORDS,
+        now,
+      ),
+    ).toBe(7)
     // Another mode's vehicle never counts.
     expect(vesselsFor(t, [at('317588', now, { mode: 'bus' })])).toEqual([])
   })
@@ -274,5 +295,127 @@ describe('no early times before departure', () => {
     expect(predictAt(g, 2).status).toBe('skipped')
     const c = trip([], { rel: 'DELETED' })
     expect(guardFerryTrip(c, PATTERN, [], COORDS, min(-20))).toBe(c)
+  })
+})
+
+describe('capped rows stay on the board (Codex r1 #1, #3: never drop an uncancelled trip)', () => {
+  const D = '20261207'
+  // A (14:00) → B (14:10). The board at A, production 30 s grace.
+  const TRIPS = [
+    {
+      id: 'C',
+      route: 'F1-18',
+      stops: [
+        ['A', '14:00:00'],
+        ['B', '14:10:00'],
+      ] as Array<[string, string]>,
+    },
+  ]
+  const day = stopDay(D, 'A', TRIPS)
+  const schedA = day.events[0]?.[3] as number
+  const sched = gtfsToEpoch(D, schedA)
+  const snap = (trips: Record<string, RtTrip>): RtSnapshot => ({
+    header: {
+      schemaVersion: 1,
+      seq: 1,
+      staticGeneration: {},
+      serviceDates: [D],
+      sourceTimestamp: 0,
+      fetchedAt: 0,
+    },
+    trips,
+    vehicles: [],
+    alerts: [],
+  })
+  const phantom = (delay: number, rel: RtStopUpdate['rel'] = 'SCHEDULED'): RtTrip => ({
+    key: `C@${D}`,
+    rel: 'SCHEDULED',
+    ts: 0,
+    updates: [{ seq: 1, rel, depDelay: delay, arrDelay: delay }],
+  })
+  const board = (t: RtTrip, nowS: number, mode: 'ferry' | 'train' = 'ferry'): Departure[] =>
+    mergeDepartures([day], snap({ [t.key]: t }), { nowS, rtState: 'live', mode })
+
+  it('a capped row shows scheduled while its timetable is ahead', () => {
+    expect(board(phantom(2880), sched - 60)).toMatchObject([
+      { status: 'scheduled', estDep: null, schedDep: sched },
+    ])
+  })
+  it('past its timetable, it stays as unknown (no estimate) while the rejected estimate is still ahead', () => {
+    expect(board(phantom(2880), sched + 25 * 60)).toMatchObject([
+      { status: 'unknown', estDep: null, schedDep: sched },
+    ])
+    // Until the rejected time (+48 min) has passed, plus the grace.
+    expect(board(phantom(2880), sched + 2880 + 30)).toHaveLength(1)
+    expect(board(phantom(2880), sched + 2880 + 31)).toEqual([])
+  })
+  it('an early rejected estimate never keeps it, and never makes it leave before its timetable', () => {
+    expect(board(phantom(-1500), sched + 20)).toMatchObject([{ status: 'scheduled' }])
+    expect(board(phantom(-1500), sched + 31)).toEqual([])
+  })
+  it('the same retention applies to the 1-hour cap of other modes', () => {
+    const t: RtTrip = {
+      ...phantom(0),
+      updates: [{ seq: 1, rel: 'SCHEDULED', arrDelay: 79 * 60, depDelay: 0 }],
+    }
+    expect(board(t, sched + 600, 'train')).toMatchObject([{ status: 'unknown', estDep: null }])
+  })
+  it('a stop the GPS guard found passed (NO_DATA) leaves at its timetable, as before', () => {
+    expect(board(phantom(0, 'NO_DATA'), sched + 31)).toEqual([])
+  })
+  it('a live row is untouched', () => {
+    expect(board(phantom(300), sched + 200)).toMatchObject([{ status: 'live', estDep: sched + 300 }])
+    expect(board(phantom(300), sched + 331)).toEqual([])
+  })
+
+  describe('DUPLICATED trips whose time a cap rejected', () => {
+    const dup = (raw: number | undefined, extra: Partial<{ dep: number }> = {}): RtTrip => ({
+      key: `rt:D2@${D}`,
+      rel: 'DUPLICATED',
+      ts: 0,
+      updates: [],
+      added: {
+        route: { id: 'F1-18', short: 'F1' },
+        headsign: 'B',
+        directionId: 0,
+        stops: [
+          { stopId: 'A', seq: 1, arr: sched, dep: extra.dep ?? sched, ...(raw != null ? { raw } : {}) },
+          {
+            stopId: 'B',
+            seq: 2,
+            arr: sched + 600,
+            dep: sched + 600,
+            ...(raw != null ? { raw: raw + 600 } : {}),
+          },
+        ],
+      },
+    })
+    const rows = (t: RtTrip, nowS: number, to?: string) =>
+      mergeDepartures([day], snap({ [t.key]: t }), {
+        nowS,
+        rtState: 'live',
+        mode: 'ferry',
+        ...(to ? { toStopIds: new Set([to]) } : {}),
+      }).filter((d) => d.tripInstance === t.key)
+
+    it('show scheduled with no estimate, not LIVE at the timetable', () => {
+      expect(rows(dup(sched + 2880), sched - 60, 'B')).toMatchObject([
+        { status: 'scheduled', estDep: null, schedDep: sched, estArrTo: null, schedArrTo: sched + 600 },
+      ])
+      expect(addedTripStops(dup(sched + 2880).added as NonNullable<RtTrip['added']>)[0]).toMatchObject({
+        status: 'scheduled',
+        schedDep: sched,
+        estDep: null,
+        estArr: null,
+      })
+    })
+    it('stay past the timetable as unknown while the rejected time is ahead, then leave', () => {
+      expect(rows(dup(sched + 2880), sched + 600)).toMatchObject([{ status: 'unknown', estDep: null }])
+      expect(rows(dup(sched + 2880), sched + 2880 + 31)).toEqual([])
+    })
+    it('an uncapped duplicate stays LIVE as before', () => {
+      expect(rows(dup(undefined), sched - 60)).toMatchObject([{ status: 'live', estDep: sched }])
+      expect(addedTripStops(dup(undefined).added as NonNullable<RtTrip['added']>)[0]?.status).toBe('live')
+    })
   })
 })

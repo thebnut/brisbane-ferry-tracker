@@ -35,6 +35,12 @@ export interface StopPrediction {
   estArr: number | null
   estDep: number | null
   status: DepartureStatus
+  /**
+   * Set only when a cap rejected the feed's estimate (the row shows scheduled): that rejected departure, never
+   * displayed. A board keeps the row while it is still ahead, so a capped trip is never dropped at its timetable time
+   * while the feed still has it coming (mergeDepartures shows it as 'unknown' then).
+   */
+  rawDep?: number
 }
 
 /** rtState for a snapshot, given its source age and whether its static generation matches ours. */
@@ -102,14 +108,15 @@ export function predictStop(
     const depStated = (u.dep != null || u.depDelay != null) && estDep === stated
     if (mode === 'ferry') {
       const off = use === 'dep' ? estDep - schedDep : estArr - schedArr
-      if (Math.abs(off) > FERRY_MAX_DELAY_S) return scheduled
+      if (Math.abs(off) > FERRY_MAX_DELAY_S) return { ...scheduled, rawDep: estDep }
     } else if (use === 'dep' && !depStated && Math.abs(estDep - schedDep) > MAX_UNSTATED_DELAY_S)
-      return scheduled
+      return { ...scheduled, rawDep: estDep }
     return { estArr, estDep, status: 'live' }
   }
   // Propagate the upstream stop's departure delay (falling back to its arrival delay).
   const delay = u.depDelay ?? u.arrDelay
-  if (delay == null || Math.abs(delay) > maxUnstatedDelayS(mode)) return scheduled
+  if (delay == null) return scheduled
+  if (Math.abs(delay) > maxUnstatedDelayS(mode)) return { ...scheduled, rawDep: schedDep + delay }
   return { estArr: schedArr + delay, estDep: schedDep + delay, status: 'live' }
 }
 
