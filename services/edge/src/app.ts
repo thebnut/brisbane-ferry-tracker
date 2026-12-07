@@ -409,6 +409,7 @@ export function createApp(deps: AppDeps): Hono<Env> {
         ...(cityQ === 'out' ? { avoidStopIds: city } : {}),
         limit,
         rtState: r.rtState,
+        mode,
         boardingStopIds: stop.ids,
         ...(routes ? { routes } : {}),
         // An ADDED trip without a headsign is named after its last stop (smoke round 35).
@@ -535,7 +536,7 @@ export function createApp(deps: AppDeps): Hono<Env> {
         const schedDep = gtfsToEpoch(serviceDate, depS as number)
         // The last stop shows its arrival (nobody departs there); every other stop shows the departure.
         const last = i + 6 + 5 >= trip.st.length
-        const p = predictStop(live, seq as number, schedArr, schedDep, r.rtState, last ? 'arr' : 'dep')
+        const p = predictStop(live, seq as number, schedArr, schedDep, r.rtState, last ? 'arr' : 'dep', mode)
         const stopId = day.stops[si as number] ?? ''
         stops.push({
           // platform / scheduledPlatform / stationKey: optional TripStop fields from bft-train #42.

@@ -4,7 +4,7 @@
  * Clamping the stated departure to that ETA showed a LIVE departure the feed never gave. These run a crafted feed
  * through the hub's buildSnapshot and core's mergeDepartures, as the Worker does.
  */
-import { type Departure, mergeDepartures, type RtSnapshot } from '@bft/core'
+import { type Departure, type Mode, mergeDepartures, type RtSnapshot } from '@bft/core'
 import { fromBinary } from '@bufbuild/protobuf'
 import { describe, expect, it } from 'vitest'
 import { type SynthTrip, stopDay, tripIndex } from '../../../packages/core/test/helpers.ts'
@@ -192,8 +192,8 @@ describe('79-min-late ferry row (smoke round 9)', () => {
   describe('Codex r2', () => {
     const dupTrip = { tripId: 'F1-1415', rel: 6 }
     const dupProps = { tripId: 'DUP', startDate: D0, startTime: '15:15:00' }
-    const dupSnap = (stus: Stu, vehicles?: Parameters<typeof feed>[1]) => {
-      const index = new ModeIndex('ferry', [tripIndex(D0, TRIPS[D0] ?? [])])
+    const dupSnap = (stus: Stu, vehicles?: Parameters<typeof feed>[1], mode: Mode = 'ferry') => {
+      const index = new ModeIndex(mode, [tripIndex(D0, TRIPS[D0] ?? [])])
       const ent = tripUpdate(
         'd',
         { tripId: dupTrip.tripId, startDate: D0, startTime: '14:15:00', scheduleRelationship: dupTrip.rel },
@@ -203,9 +203,9 @@ describe('79-min-late ferry row (smoke round 9)', () => {
       return buildSnapshot({
         seq: 1,
         nowMs: now * 1000,
-        indexes: { ferry: index },
-        tripUpdates: [{ mode: 'ferry', feed: fromBinary(FeedMessageSchema, feed(now, [ent])) }],
-        vehiclePositions: [{ mode: 'ferry', feed: fromBinary(FeedMessageSchema, feed(now, vehicles ?? [])) }],
+        indexes: { [mode]: index },
+        tripUpdates: [{ mode, feed: fromBinary(FeedMessageSchema, feed(now, [ent])) }],
+        vehiclePositions: [{ mode, feed: fromBinary(FeedMessageSchema, feed(now, vehicles ?? [])) }],
         alerts: [],
       }).snapshot
     }
@@ -247,12 +247,33 @@ describe('79-min-late ferry row (smoke round 9)', () => {
       },
     )
 
-    it('a duplicate stop with a stated hour-plus departure delay keeps it', () => {
+    it('a duplicate stop with a stated hour-plus departure delay keeps it (train)', () => {
+      const snap = dupSnap(
+        [
+          { seq: 1, stopId: UQ, depDelay: 0 },
+          { seq: 2, stopId: WEST_END, depDelay: 79 * 60 },
+        ],
+        undefined,
+        'train',
+      )
+      expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops[1]).toMatchObject({ dep: epoch(D0, '16:39:00') })
+    })
+
+    it('a ferry duplicate stop more than 20 min off its timetable falls back to it, stated or not (F-01)', () => {
       const snap = dupSnap([
         { seq: 1, stopId: UQ, depDelay: 0 },
         { seq: 2, stopId: WEST_END, depDelay: 79 * 60 },
       ])
-      expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops[1]).toMatchObject({ dep: epoch(D0, '16:39:00') })
+      expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops[1]).toMatchObject({
+        arr: epoch(D0, '15:20:00'),
+        dep: epoch(D0, '15:20:00'),
+      })
+      // Within 20 min, a stated ferry delay is kept.
+      const ok = dupSnap([
+        { seq: 1, stopId: UQ, depDelay: 0 },
+        { seq: 2, stopId: WEST_END, depDelay: 19 * 60 },
+      ])
+      expect(ok.trips[`rt:DUP@${D0}`]?.added?.stops[1]).toMatchObject({ dep: epoch(D0, '15:39:00') })
     })
 
     it("a vehicle whose start_time isn't the duplicate's is not attached to it (#3)", () => {

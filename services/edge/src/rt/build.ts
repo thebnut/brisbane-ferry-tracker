@@ -6,15 +6,19 @@
  * - Normalises absolute stop times to delays against the matched static trip.
  * - Applies the state machine's record rules: cancellations persist until their scheduled end; ADDED / DUPLICATED
  *   trips are kept only when every stop resolves to a known static stop with a usable time, else counted and dropped.
+ * - Applies the ferry live-estimate guards (@bft/core rt/ferry.ts) to matched ferry trips: stops a vessel has already
+ *   passed by GPS, and early estimates before a trip leaves its first stop, fall back to the timetable.
  */
 import {
   type Alert,
+  FERRY_MAX_DELAY_S,
   gtfsTimeToSeconds,
   gtfsToEpoch,
+  guardFerryTrip,
   isRecordLive,
-  MAX_UNSTATED_DELAY_S,
   type MatchStats,
   type Mode,
+  maxUnstatedDelayS,
   type RouteRef,
   type RtDescriptor,
   type RtSnapshot,
@@ -23,6 +27,7 @@ import {
   type RtTrip,
   routeKey,
   SCHEMA_VERSION,
+  type StopCoords,
   type TripIndexDay,
   TripMatcher,
   type TripRel,
@@ -58,6 +63,8 @@ export class ModeIndex {
   readonly routes = new Map<string, RouteRef>()
   readonly routesByKey = new Map<string, RouteRef>()
   readonly stopIds = new Set<string>()
+  /** Terminal coordinates from TripIndexDay.ll (ferry only), for the passed-stop guard. Empty when not published. */
+  readonly coords = new Map<string, readonly [number, number]>()
   generation: string
   readonly serviceDates: string[] = []
 
@@ -80,6 +87,14 @@ export class ModeIndex {
       this.routesByKey.set(routeKey(r.id), r)
     }
     for (const s of day.stops) this.stopIds.add(s)
+    const ll = day.ll
+    if (ll && ll.length === day.stops.length * 2) {
+      for (const [i, s] of day.stops.entries()) {
+        const lat = ll[2 * i] as number
+        const lon = ll[2 * i + 1] as number
+        if (lat !== 0 || lon !== 0) this.coords.set(s, [lat, lon])
+      }
+    }
   }
 
   route(routeId: string | undefined): RouteRef | undefined {
@@ -104,6 +119,8 @@ export interface BuildInput {
    * no loaded index can check are retained while any mode is still unloaded.
    */
   unloadedModes?: Mode[]
+  /** The ferry live-estimate guards (default on). Off only to compare against the raw feed in tests. */
+  ferryGuards?: boolean
 }
 
 const emptyStats = (): MatchStats => ({
@@ -384,10 +401,13 @@ function resolveAdded(
     let depOut = Math.max(arr, dep)
     // Same trust rule as predictStop: an hour-plus departure delay the feed doesn't state as this stop's departure
     // (taken from the arrival, or pushed there by the clamp) falls back to the duplicate's timetable at this stop.
+    // A ferry's departure more than FERRY_MAX_DELAY_S off falls back whether stated or not.
+    const off = timetable ? Math.abs(depOut - timetable.dep) : 0
     if (
       timetable &&
-      !(depStated && depOut === dep) &&
-      Math.abs(depOut - timetable.dep) > MAX_UNSTATED_DELAY_S
+      (idx.mode === 'ferry'
+        ? off > FERRY_MAX_DELAY_S
+        : !(depStated && depOut === dep) && off > maxUnstatedDelayS(idx.mode))
     ) {
       arr = timetable.arr
       depOut = timetable.dep
@@ -660,6 +680,11 @@ export function buildSnapshot(input: BuildInput): BuildResult {
     }
   }
 
+  if (input.ferryGuards !== false) {
+    const idx = input.indexes.ferry
+    if (idx) guardFerryTrips(trips, tripModes, idx, vehicles, nowS)
+  }
+
   const staticGeneration: Partial<Record<Mode, string>> = {}
   const serviceDates = new Set<string>()
   for (const m of modes) {
@@ -686,6 +711,42 @@ export function buildSnapshot(input: BuildInput): BuildResult {
       vehicles,
       alerts: input.alerts,
     },
+  }
+}
+
+/**
+ * The ferry live-estimate guards (@bft/core guardFerryTrip) over every trip matched to the ferry index this cycle.
+ * Records carried over from the previous snapshot are cancellations, which the guards leave alone.
+ */
+function guardFerryTrips(
+  trips: Record<string, RtTrip>,
+  tripModes: Map<string, Mode>,
+  idx: ModeIndex,
+  vehicles: Vehicle[],
+  nowS: number,
+): void {
+  const coords: StopCoords = idx.coords
+  // One pass over the vehicles (a combined feed carries every mode's): by the trip their position names, and those
+  // naming no trip by vehicle id. guardFerryTrip then picks the ones that speak for each trip (vesselsFor).
+  const byTrip = new Map<string, Vehicle[]>()
+  const byId = new Map<string, Vehicle[]>()
+  for (const v of vehicles) {
+    if (v.mode != null && v.mode !== 'ferry') continue
+    const [m, k] = v.tripKey != null ? [byTrip, v.tripKey] : [byId, v.id]
+    const list = m.get(k)
+    if (list) list.push(v)
+    else m.set(k, [v])
+  }
+  for (const [key, rec] of Object.entries(trips)) {
+    if (tripModes.get(key) !== 'ferry' || rec.added) continue
+    const it = idx.matcher.trip(key)
+    if (!it) continue
+    const pattern = [...it.stops]
+      .map(([seq, s]) => ({ seq, stopId: s.stopId, arr: s.arrEpoch, dep: s.depEpoch }))
+      .sort((a, b) => a.seq - b.seq)
+    const candidates = [...(byTrip.get(key) ?? []), ...((rec.vehicleId && byId.get(rec.vehicleId)) || [])]
+    const guarded = guardFerryTrip(rec, pattern, candidates, coords, nowS)
+    if (guarded !== rec) trips[key] = guarded
   }
 }
 

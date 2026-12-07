@@ -209,6 +209,7 @@ export async function handleFixtureApi(url: URL, nowMs: number): Promise<Respons
       toStopIds: to ? new Set([to.id]) : undefined,
       limit: Math.min(Number(url.searchParams.get('limit')) || 20, 200),
       rtState,
+      mode: 'ferry',
       withStopsAfter: true,
     })
     return json(
@@ -232,7 +233,7 @@ export async function handleFixtureApi(url: URL, nowMs: number): Promise<Respons
     const rtTrip = rtState === 'unavailable' ? undefined : rt.trips[key]
     const rows = tripStops(day.tripIndex, t, serviceDate)
     const stops = rows.map((s, i) => {
-      const p = predictStop(rtTrip, s.seq, s.arr, s.dep, rtState)
+      const p = predictStop(rtTrip, s.seq, s.arr, s.dep, rtState, 'dep', 'ferry')
       return {
         stopId: s.stopId,
         name: terminalById(s.stopId)?.name,
