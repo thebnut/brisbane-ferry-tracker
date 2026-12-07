@@ -62,7 +62,7 @@ import {
   stationHref,
 } from '../lib/network.ts'
 import { type DataMode, useAlerts, useFetcher } from '../lib/queries.ts'
-import { pageMeta, stationJsonLd, stationMeta } from '../lib/seo.ts'
+import { BRAND, pageMeta, stationJsonLd, stationMeta } from '../lib/seo.ts'
 import { loaderEnv, settle, siteInfo } from '../lib/server.server.ts'
 import { useNow } from '../lib/useNow.ts'
 import type { Route } from './+types/station'
@@ -151,7 +151,7 @@ export function shouldRevalidate(args: ShouldRevalidateFunctionArgs) {
 
 export const meta: Route.MetaFunction = ({ loaderData }) => {
   if (!loaderData?.station)
-    return [{ title: 'Station not found | BrisbaneTrain' }, { name: 'robots', content: 'noindex' }]
+    return [{ title: `Station not found | ${BRAND}` }, { name: 'robots', content: 'noindex' }]
   const m = stationMeta(loaderData.station, loaderData.site.siteUrl, loaderData.to)
   return [
     ...pageMeta({ ...m, site: loaderData.site }),

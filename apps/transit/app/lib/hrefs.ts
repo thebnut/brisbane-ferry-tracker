@@ -2,7 +2,7 @@
 import { stopHref } from '@bft/bus/app/lib/stops.ts'
 import { terminalById, terminalHref } from '@bft/ferry/app/lib/terminals.ts'
 import { at as trainAt } from '@bft/train/app/lib/base.ts'
-import { MODE_BASES } from './modes.ts'
+import { MODE_HOMES } from './modes.ts'
 import type { NearbyMode } from './nearby.ts'
 
 /**
@@ -19,5 +19,5 @@ export function stopPageHref(mode: NearbyMode, key: string): string {
   if (mode === 'train') return trainBoardHref(key, null)
   if (mode === 'bus') return stopHref(key)
   const t = terminalById(key)
-  return t ? terminalHref(t.slug) : MODE_BASES.ferry
+  return t ? terminalHref(t.slug) : MODE_HOMES.ferry
 }

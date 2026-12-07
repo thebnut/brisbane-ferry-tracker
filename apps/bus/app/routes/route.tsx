@@ -20,7 +20,7 @@ import { haversine } from '../lib/geo.ts'
 import { useApi } from '../lib/mode.ts'
 import { cachedRouteIndex } from '../lib/route-index.server.ts'
 import { directions, nearestStop, stopForRouteHref } from '../lib/route-picker.ts'
-import { pageMeta, routeMetaTags, SITE_URL } from '../lib/seo.ts'
+import { pageMeta, routeMetaTags, SITE_NAME, SITE_URL } from '../lib/seo.ts'
 import { fixtureFallbackOn, loaderEnv, settle } from '../lib/server.server.ts'
 import { stopCode, stopHref, tripHref } from '../lib/stops.ts'
 import { useSavedStops } from '../lib/storage.ts'
@@ -67,9 +67,10 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
 }
 
 export const meta: Route.MetaFunction = ({ loaderData }) => {
-  if (!loaderData) return [{ title: 'Route not found | BrisbaneBus' }, { name: 'robots', content: 'noindex' }]
+  if (!loaderData)
+    return [{ title: `Route not found | ${SITE_NAME}` }, { name: 'robots', content: 'noindex' }]
   if (!loaderData.route)
-    return [{ title: 'Route unavailable | BrisbaneBus' }, { name: 'robots', content: 'noindex' }]
+    return [{ title: `Route unavailable | ${SITE_NAME}` }, { name: 'robots', content: 'noindex' }]
   const m = routeMetaTags(loaderData.route.short, loaderData.route.long, loaderData.siteUrl)
   return pageMeta({ ...m, siteUrl: loaderData.siteUrl })
 }

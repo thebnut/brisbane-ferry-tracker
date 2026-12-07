@@ -22,7 +22,7 @@ import { fetchAlerts } from '../lib/api.ts'
 import { validateAlerts } from '../lib/contract.server.ts'
 import { reachableFrom, stationByKey } from '../lib/network.ts'
 import { useAlerts, useFetcher } from '../lib/queries.ts'
-import { pageMeta } from '../lib/seo.ts'
+import { BRAND, pageMeta } from '../lib/seo.ts'
 import { loaderEnv, settle, siteInfo } from '../lib/server.server.ts'
 import { type Favourite, readFavourites } from '../lib/storage.ts'
 import { useNow, useOnline } from '../lib/useNow.ts'
@@ -41,7 +41,7 @@ export function headers() {
 export const meta: Route.MetaFunction = ({ loaderData }) => {
   const site = loaderData?.site ?? { siteUrl: '', indexable: false }
   return pageMeta({
-    title: 'Train line status and service alerts | BrisbaneTrain',
+    title: `Train line status and service alerts | ${BRAND}`,
     description:
       'Live status for every South East Queensland train line: delays, platform changes and track works.',
     url: `${site.siteUrl}/alerts`,

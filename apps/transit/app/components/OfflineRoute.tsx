@@ -20,7 +20,7 @@ export function OfflineRouteScreen() {
   )
   return (
     <>
-      <title>Offline | BrisbaneTransit</title>
+      <title>Offline | Brisbane Transit</title>
       <meta name="robots" content="noindex" />
       <OfflineScreen />
     </>

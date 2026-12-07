@@ -25,7 +25,7 @@ import { cellsCovering, positionFromParams } from '../lib/geo.ts'
 import { useGeoTiles } from '../lib/geo-queries.ts'
 import { useApi } from '../lib/mode.ts'
 import { departuresOptions, useStopIndex } from '../lib/queries.ts'
-import { pageMeta, SITE_URL } from '../lib/seo.ts'
+import { pageMeta, SITE_NAME, SITE_URL } from '../lib/seo.ts'
 import { getEnv } from '../lib/server.server.ts'
 import { routeShortOf, stopHref, tripHref } from '../lib/stops.ts'
 import { useSavedStops } from '../lib/storage.ts'
@@ -40,7 +40,7 @@ export function loader({ context }: Route.LoaderArgs) {
 
 export const meta: Route.MetaFunction = ({ loaderData }) =>
   pageMeta({
-    title: 'Brisbane bus stop map | BrisbaneBus',
+    title: `Brisbane bus stop map | ${SITE_NAME}`,
     description: 'Every Brisbane bus stop on a map. Tap a stop for its live departures.',
     url: `${loaderData?.siteUrl ?? SITE_URL}/map`,
     siteUrl: loaderData?.siteUrl,

@@ -48,7 +48,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 }
 
 export const meta: Route.MetaFunction = () => [
-  { title: 'Service alerts: ferry, train and bus | BrisbaneTransit' },
+  { title: 'Service alerts: ferry, train and bus | Brisbane Transit' },
   { name: 'robots', content: 'noindex' },
 ]
 
