@@ -191,6 +191,12 @@ export const TripIndexDay = z.object({
   generation: z.string(),
   routes: z.array(RouteRef),
   stops: z.array(z.string()),
+  /**
+   * Ferry only: flat [lat, lon] pairs parallel to `stops`, so the RT hub can tell from a vessel's GPS which terminal
+   * it is at (the ferry passed-stop guard, packages/core/src/rt/ferry.ts). Optional and additive: absent on other
+   * modes and on generations built before it existed, where that guard simply doesn't run.
+   */
+  ll: z.array(z.number()).optional(),
   trips: z.array(
     z.object({
       id: z.string(),
@@ -375,7 +381,19 @@ export const RtTrip = z.object({
       headsign: z.string(),
       directionId: z.union([z.literal(0), z.literal(1), z.literal(-1)]),
       stops: z.array(
-        z.object({ stopId: z.string(), seq: z.number().int(), arr: z.number().int(), dep: z.number().int() }),
+        z.object({
+          stopId: z.string(),
+          seq: z.number().int(),
+          arr: z.number().int(),
+          dep: z.number().int(),
+          /**
+           * Ferry only: set when the ferry cap rejected the feed's departure here (a DUPLICATED trip's timetable
+           * fallback): `arr` / `dep` are then the duplicate's timetable, shown as scheduled, and `raw` is the rejected
+           * departure, used only to keep the row on a board while it is still ahead. Optional and additive; bus and
+           * train duplicates never carry it.
+           */
+          raw: z.number().int().optional(),
+        }),
       ),
     })
     .optional(),
@@ -499,6 +517,13 @@ export const Departure = z.object({
   schedArrTo: z.number().int().nullable(),
   estArrTo: z.number().int().nullable(),
   status: DepartureStatus,
+  /**
+   * Ferry only (F-01): set on a row whose live estimate the ferry cap rejected, to that rejected departure (epoch s),
+   * when it is later than the time shown. The service may still be to come, so a board keeps the row until this time
+   * has passed too, never dropping it at its timetable time: once the timetable time has gone the row shows as
+   * 'unknown' with no estimate. Optional and additive; absent on every other row.
+   */
+  keepUntil: z.number().int().optional(),
   /** True when a vehicle position for this trip is known. */
   gps: z.boolean(),
   vehicleId: z.string().nullable(),

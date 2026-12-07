@@ -1,0 +1,25 @@
+stop_id,stop_name,stop_lat,stop_lon
+307147,Apollo Road ferry terminal,-27.443253,153.063814
+317571,Regatta ferry terminal,-27.483199,152.996899
+317572,Guyatt Park ferry terminal,-27.492284,153.002217
+317574,West End ferry terminal,-27.490234,153.003328
+317578,Maritime Museum ferry terminal,-27.481937,153.028832
+317580,Holman Street ferry terminal,-27.465638,153.033444
+317581,Dockside ferry terminal,-27.472428,153.039214
+317582,Mowbray Park ferry terminal,-27.477332,153.043527
+317583,Hawthorne ferry terminal,-27.461179,153.053132
+317584,Bulimba ferry terminal,-27.450432,153.052222
+317587,Teneriffe ferry terminal,-27.451838,153.049421
+317588,New Farm Park ferry terminal,-27.471669,153.052479
+317589,Sydney Street ferry terminal,-27.474811,153.042216
+317590,Riverside ferry terminal,-27.466871,153.031315
+317593,North Quay ferry terminal,-27.472707,153.022477
+318002,Northshore Hamilton ferry terminal,-27.445456,153.083784
+318695,Coochiemudlo Island ferry terminal,-27.575127,153.332303
+318966,Victoria Point Jetty ferry terminal,-27.581799,153.319030
+319586,Milton ferry terminal,-27.473584,153.005633
+319637,QUT Gardens Point ferry terminal,-27.478495,153.026226
+319665,UQ St Lucia ferry terminal,-27.496777,153.019549
+319743,Bretts Wharf ferry terminal,-27.440237,153.064097
+321208,Howard Smith Wharves ferry terminal,-27.463126,153.037650
+321666,South Bank ferry terminal,-27.475897,153.022276

@@ -7,6 +7,8 @@ import {
   dropDeparted,
   isNetworkAnswer,
   isOnline,
+  isRetained,
+  keepRetained,
   LIVE_REFRESH_MAX_AGE_MS,
   LIVE_REQUEST_TIMEOUT_MS,
   liveState,
@@ -197,6 +199,47 @@ describe('dropDeparted', () => {
   it('keeps a minute of "Departing" while live, nothing past when not', () => {
     expect(dropDeparted(rows, (s) => s, NOW, true)).toEqual(rows.slice(1))
     expect(dropDeparted(rows, (s) => s, NOW, false)).toEqual(rows.slice(2))
+  })
+})
+
+describe('keepRetained (F-01 fix round 2)', () => {
+  const t = NOW / 1000
+  const row = (dep: number, o: { status?: string; keepUntil?: number } = {}) => ({
+    id: dep,
+    status: o.status ?? 'scheduled',
+    estDep: null as number | null,
+    estArrTo: null as number | null,
+    schedDep: dep,
+    ...(o.keepUntil != null ? { keepUntil: o.keepUntil } : {}),
+  })
+  const at = (r: { estDep: number | null; schedDep: number }) => r.estDep ?? r.schedDep
+
+  it('without keepUntil (every bus, train and tram row) filters exactly as dropDeparted', () => {
+    const rows = [row(t - 90), row(t - 30), row(t + 60), { ...row(t - 600), status: 'live', estDep: t - 90 }]
+    for (const live of [true, false])
+      expect(keepRetained(rows, at, NOW, live)).toEqual(dropDeparted(rows, at, NOW, live))
+  })
+  it('keeps a row past its time while keepUntil is ahead, as "Status unknown" with no estimate', () => {
+    const kept = row(t - 25 * 60, { keepUntil: t + 23 * 60 })
+    for (const live of [true, false])
+      expect(keepRetained([kept], at, NOW, live)).toEqual([
+        { ...kept, status: 'unknown', estDep: null, estArrTo: null },
+      ])
+    // Still ahead of its own time: untouched.
+    const ahead = row(t + 60, { keepUntil: t + 48 * 60 })
+    expect(keepRetained([ahead], at, NOW, true)).toEqual([ahead])
+  })
+  it('isRetained: only a row kept past its time (unknown with keepUntil) has no time to plan with', () => {
+    expect(isRetained({ status: 'unknown', keepUntil: t })).toBe(true)
+    expect(isRetained({ status: 'unknown' })).toBe(false)
+    expect(isRetained({ status: 'scheduled', keepUntil: t })).toBe(false)
+    expect(isRetained({ status: 'live' })).toBe(false)
+  })
+  it('drops it once keepUntil has passed too, and never keeps a cancelled or skipped row', () => {
+    expect(keepRetained([row(t - 25 * 60, { keepUntil: t - 61 })], at, NOW, true)).toEqual([])
+    expect(keepRetained([row(t - 25 * 60, { keepUntil: t - 1 })], at, NOW, false)).toEqual([])
+    for (const status of ['cancelled', 'skipped'])
+      expect(keepRetained([row(t - 600, { status, keepUntil: t + 600 })], at, NOW, true)).toEqual([])
   })
 })
 

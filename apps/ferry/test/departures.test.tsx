@@ -1,4 +1,4 @@
-import type { Departure } from '@bft/core/contract'
+import { type Departure, DeparturesResponse } from '@bft/core/contract'
 import { generateTimeSlots } from '@bft/ui/board-header'
 import { describe, expect, it } from 'vitest'
 import {
@@ -10,6 +10,7 @@ import {
   rowModel,
   visibleRows,
 } from '../app/lib/departures.ts'
+import retainedAnswer from './fixtures/retained-ferry-api.json'
 
 const NOW = Date.UTC(2026, 9, 18, 9, 38) // 7:38 pm Brisbane
 const s = (h: number, m: number) => Date.UTC(2026, 9, 18, h - 10, m) / 1000
@@ -196,5 +197,69 @@ describe('DepartureList: a failed board (19 Nov 2026)', () => {
   it('any other failure still offers to try again', async () => {
     const html = await render(false)
     expect(html).toContain('Check your connection')
+  })
+})
+
+describe('a ferry the server keeps past its timetable reaches the visible board (F-01 fix round 2, Codex r2 #1)', () => {
+  // The real /v1 answer at 16:25 for a 16:00 departure the feed put 48 min late (its golden is asserted against the
+  // Worker app in services/edge/test/ferry-retention-api.test.ts): kept as unknown until 16:48 (keepUntil).
+  const res = DeparturesResponse.parse(retainedAnswer)
+  const at = res.generatedAt
+  const ids = (rows: Departure[]) => rows.map((d) => d.tripInstance)
+  const [kept, next] = res.departures as [Departure, Departure]
+
+  it('the 16:00 trip is still in the visible list at 16:25, as "Status unknown" with no countdown', async () => {
+    expect(kept).toMatchObject({ status: 'unknown', estDep: null })
+    const state = boardState(res, false, at)
+    expect(state).toBeNull()
+    const rows = visibleRows(res.departures, state, at)
+    expect(ids(rows)).toEqual([kept.tripInstance, next.tripInstance])
+    const model = rowModel(rows[0] as Departure, at, rows[1])
+    expect(model).toMatchObject({ time: '4:00 pm', minutes: null })
+    expect(model.status.text).toBe('Status unknown')
+
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { MemoryRouter } = await import('react-router')
+    const { DepartureList } = await import('../app/components/DepartureList.tsx')
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <DepartureList
+          id="outbound"
+          label="Bulimba to Riverside"
+          departures={rows}
+          nowMs={at}
+          loading={false}
+          error={false}
+          onRetry={() => {}}
+          tripHref={() => '/trip'}
+        />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Status unknown')
+    expect(html).toContain('4:00 pm')
+  })
+
+  it('stays while the answer ages (stale or offline: timetable only), and leaves once 16:48 has passed', () => {
+    const later = at + 20 * 60_000 // 16:45, the answer now 20 min old
+    expect(boardState(res, false, later)).toBe('stale')
+    expect(ids(visibleRows(res.departures, 'stale', later))).toEqual([kept.tripInstance, next.tripInstance])
+    expect(ids(visibleRows(res.departures, 'offline', later))).toEqual([kept.tripInstance, next.tripInstance])
+    expect(visibleRows(res.departures, 'offline', later)[0]).toMatchObject({
+      status: 'unknown',
+      estDep: null,
+    })
+    const gone = (kept.keepUntil as number) * 1000 + 1000
+    expect(ids(visibleRows(res.departures, 'offline', gone))).toEqual([next.tripInstance])
+  })
+
+  it('a scheduled capped row turns "Status unknown" on the client once its time passes between refreshes', () => {
+    const before: Departure = { ...kept, status: 'scheduled' }
+    const now = (kept.schedDep + 75) * 1000 // past the minute of "Departing"
+    expect(visibleRows([before], null, now)).toMatchObject([
+      { tripInstance: kept.tripInstance, status: 'unknown' },
+    ])
+    // The same row without keepUntil (any other row) leaves as before.
+    const { keepUntil: _, ...plain } = before
+    expect(visibleRows([plain], null, now)).toEqual([])
   })
 })

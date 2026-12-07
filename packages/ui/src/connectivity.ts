@@ -1246,6 +1246,50 @@ export function dropDeparted<T>(rows: T[], departsAt: (row: T) => number, nowMs:
   return rows.filter((r) => departsAt(r) >= cutoff)
 }
 
+/** The fields keepRetained reads (@bft/core's Departure fits it). */
+interface RetainableRow {
+  status: string
+  estDep: number | null
+  estArrTo: number | null
+  /** Departure.keepUntil: a ferry whose live estimate the server rejected may still come until then (F-01). */
+  keepUntil?: number
+}
+
+/**
+ * A row kept past its own time with no trustworthy time (keepRetained, Departure.keepUntil): it stays on the boards as
+ * "Status unknown", but is never a card's "next" departure or a leg of a timed connection, since its timetable time
+ * has gone and its live estimate was rejected (F-01).
+ */
+export const isRetained = (r: { status: string; keepUntil?: number }): boolean =>
+  r.status === 'unknown' && r.keepUntil != null
+
+/**
+ * dropDeparted, except a row with `keepUntil` (a ferry whose live estimate the server rejected, Departure.keepUntil)
+ * is never dropped at its own time while `keepUntil` is still ahead: the service may still be to come. Past its own
+ * time such a row shows as "Status unknown", with no estimate, the way the server sends it once its timetable has
+ * gone. Rows without `keepUntil` (every bus, train and tram row) are filtered exactly as dropDeparted does.
+ */
+export function keepRetained<T extends RetainableRow>(
+  rows: T[],
+  departsAt: (row: T) => number,
+  nowMs: number,
+  live: boolean,
+): T[] {
+  const cutoff = nowMs / 1000 - (live ? DEPARTED_GRACE_S : 0)
+  const out: T[] = []
+  for (const r of rows) {
+    if (departsAt(r) >= cutoff) out.push(r)
+    else if (
+      r.keepUntil != null &&
+      r.keepUntil >= cutoff &&
+      r.status !== 'cancelled' &&
+      r.status !== 'skipped'
+    )
+      out.push({ ...r, status: 'unknown', estDep: null, estArrTo: null })
+  }
+  return out
+}
+
 /**
  * Header each Worker adds to a page or loader-data response rendered in a visitor's demo session (?fixtures=1 and
  * its cookie, R7-B1): the service worker never keeps such a response (skipDemoResponses), and neither does

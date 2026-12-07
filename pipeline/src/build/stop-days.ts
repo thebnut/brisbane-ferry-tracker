@@ -172,12 +172,14 @@ export function tripIndexFile(feed: Feed, day: ModeDay, generation: string): Tri
   const st = feed.stopTimes
   const routes = new Interner<RouteRef>()
   const stops = new Interner<string>()
+  const rows = new Map<string, StopRow>()
   const trips = day.trips.map((ti) => {
     const t = feed.trips[ti] as TripRow
     const route = feed.routes.get(t.routeId) as RouteRow
     const flat: number[] = []
     for (let r = t.start; r < t.start + t.count; r++) {
       const s = feed.stops[st.stop[r] as number] as StopRow
+      rows.set(s.id, s)
       flat.push(
         stops.get(s.id, () => s.id),
         st.seq[r] as number,
@@ -195,7 +197,7 @@ export function tripIndexFile(feed: Feed, day: ModeDay, generation: string): Tri
       st: flat,
     }
   })
-  return {
+  const out: TripIndexDay = {
     schemaVersion: SCHEMA_VERSION,
     mode: day.mode,
     serviceDate: day.serviceDate,
@@ -204,7 +206,18 @@ export function tripIndexFile(feed: Feed, day: ModeDay, generation: string): Tri
     stops: stops.items,
     trips,
   }
+  // Ferry terminal coordinates for the RT hub's passed-stop guard (a few dozen terminals). Other modes don't need
+  // them, and the bus index is large enough that every byte counts.
+  if (day.mode === 'ferry') {
+    out.ll = stops.items.flatMap((id) => {
+      const s = rows.get(id) as StopRow
+      return [round6(s.lat), round6(s.lon)]
+    })
+  }
+  return out
 }
+
+const round6 = (x: number) => Math.round(x * 1e6) / 1e6
 
 /**
  * Order the downstream table by stop pattern, then by content, and remap the events' indexes. Similar vectors end up

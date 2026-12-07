@@ -194,6 +194,15 @@ describe('trip index, shards and stats', () => {
     ])
   })
 
+  it('carries ferry terminal coordinates (ll) for the hub passed-stop guard, and only for ferry', async () => {
+    const t: TripIndexDay = await readGz(out, blobKey(index('ferry').tripIndex?.[D] as string))
+    expect(t.ll).toHaveLength(t.stops.length * 2)
+    const i = t.stops.indexOf('317590')
+    expect(t.ll?.slice(2 * i, 2 * i + 2)).toEqual([-27.467, 153.031])
+    const train: TripIndexDay = await readGz(out, blobKey(index('train').tripIndex?.[D] as string))
+    expect(train.ll).toBeUndefined()
+  })
+
   it('bus is shards only: no per-stop blobs, every served stop in its bucket', async () => {
     const idx = index('bus')
     const shards = idx.shards as NonNullable<GenerationIndex['shards']>

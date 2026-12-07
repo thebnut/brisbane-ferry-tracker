@@ -168,3 +168,25 @@ describe("ferry home's Near you, departures failing", () => {
     expect(screen.queryByText(/No more departures today/)).toBeNull()
   })
 })
+
+describe("ferry home's Near you, a ferry kept past its time (F-01 fix round 3)", () => {
+  it('the next ferry shown is the next one with a time, never a 16:00 kept as "Status unknown" at 16:25', async () => {
+    // The server kept the earlier ferry (its live estimate rejected) until keepUntil; it has no time to show as "next".
+    const kept = {
+      ...departure(-25 * 60),
+      headsign: 'Hawthorne ferry terminal',
+      estDep: null,
+      status: 'unknown',
+      keepUntil: nowS() + 23 * 60,
+    } as unknown as Departure
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) =>
+        Response.json(DEPS(input) ? answer([kept, departure(600)]) : TILE(input)),
+      ),
+    )
+    mount()
+    await waitFor(() => expect(screen.getAllByText('Riverside')).toHaveLength(3))
+    expect(screen.queryByText('Hawthorne')).toBeNull()
+  })
+})
