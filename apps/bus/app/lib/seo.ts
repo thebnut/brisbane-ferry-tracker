@@ -51,6 +51,17 @@ export const ATTRIBUTION = {
 const routesText = (routes: string[], n: number) =>
   routes.length ? ` Routes ${routes.slice(0, n).join(', ')}${routes.length > n ? ' and more' : ''}.` : ''
 
+/**
+ * A stop page's title inside BrisbaneTransit: the name, the stop number and the site name, always. Stop names repeat
+ * (one for each side of the road: 3,609 names are shared by 7,229 of the 12,366 stops in the 7 Dec 2026 index), so the
+ * number is what keeps every title unique, and the site name ends every title as on the other pages. Only ": next
+ * buses" gives way to length; a long name keeps its whole name and number past 60 characters rather than lose either.
+ */
+export function stopTitle(stopId: string, name: string): string {
+  const stop = `${name} (stop ${stopCode(stopId) ?? stopId})`
+  return fitTitle(`${stop}: next buses | ${SITE_NAME}`, `${stop} | ${SITE_NAME}`)
+}
+
 export function stopMetaTags(stopId: string, name: string, routes: string[], siteUrl = SITE_URL) {
   const code = stopCode(stopId)
   const url = `${siteUrl}${stopPath(stopId)}`
@@ -62,13 +73,7 @@ export function stopMetaTags(stopId: string, name: string, routes: string[], sit
     }
   const stop = `${name}${code ? `, stop ${code}` : ''}`
   return {
-    // Long stop names drop the stop number, then the site name, before the name itself is cut.
-    title: fitTitle(
-      `${name}${code ? ` (stop ${code})` : ''}: next buses | ${SITE_NAME}`,
-      `${name}: next buses | ${SITE_NAME}`,
-      `${name}: next buses`,
-      name,
-    ),
+    title: stopTitle(stopId, name),
     description: fitDescription(
       `Live bus departures from ${stop}, Brisbane.${routesText(routes, 8)} Real-time Translink updates.`,
       `Live bus departures from ${stop}, Brisbane.${routesText(routes, 4)} Real-time Translink updates.`,
@@ -88,11 +93,10 @@ export function routeMetaTags(short: string, long: string | undefined, siteUrl =
       url,
     }
   return {
+    // A long route name gives way before the site name does, so every title ends with it.
     title: fitTitle(
       `Bus route ${short}${long ? ` ${long}` : ''} | ${SITE_NAME}`,
-      `Bus route ${short}${long ? ` ${long}` : ''}`,
       `Bus route ${short} | ${SITE_NAME}`,
-      `Bus route ${short}`,
     ),
     description: fitDescription(
       `Every stop on Brisbane bus route ${short}${long ? ` (${long})` : ''}, with live bus positions and departures from each stop.`,

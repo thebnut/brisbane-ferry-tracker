@@ -16,7 +16,7 @@ import type { Route } from './+types/home'
 
 /** The site's name in og:site_name and JSON-LD (the mode pages' SITE_NAME / BRAND say the same inside it). */
 export const SITE_NAME = 'Brisbane Transit'
-export const HOME_TITLE = 'BrisbaneTransit: live Brisbane ferry, train and bus departures'
+export const HOME_TITLE = 'Brisbane Transit: live Brisbane ferry, train and bus departures'
 export const HOME_DESCRIPTION =
   'Live departure boards for every Brisbane ferry terminal, train station and bus stop, with real-time times, ' +
   'service alerts and what is leaving near you.'

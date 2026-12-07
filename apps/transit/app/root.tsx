@@ -207,7 +207,7 @@ function ErrorPage({ error }: { error: unknown }) {
   return (
     <QueryClientProvider client={client}>
       {/* React 19 hoists these into <head>; error pages must never be indexed. */}
-      <title>{`${title} | BrisbaneTransit`}</title>
+      <title>{`${title} | Brisbane Transit`}</title>
       <meta name="robots" content="noindex" />
       <ModeHeader />
       <main className="mx-auto max-w-3xl px-4 py-10">

@@ -15,7 +15,7 @@ import { validateAlerts } from '../lib/contract.server.ts'
 import { isActive } from '../lib/departures.ts'
 import { useApi } from '../lib/mode.ts'
 import { useAlerts, useStopIndex } from '../lib/queries.ts'
-import { pageMeta, SITE_URL } from '../lib/seo.ts'
+import { pageMeta, SITE_NAME, SITE_URL } from '../lib/seo.ts'
 import { getEnv, loaderEnv, settle } from '../lib/server.server.ts'
 import { routeShortOf } from '../lib/stops.ts'
 import { useSavedStops } from '../lib/storage.ts'
@@ -34,7 +34,7 @@ export function headers() {
 
 export const meta: Route.MetaFunction = ({ loaderData }) =>
   pageMeta({
-    title: 'Brisbane bus detours and service alerts | BrisbaneBus',
+    title: `Brisbane bus detours and service alerts | ${SITE_NAME}`,
     description:
       'Current bus detours, stop changes and planned service changes across Brisbane and South East Queensland.',
     url: `${loaderData?.siteUrl ?? SITE_URL}/alerts`,

@@ -28,7 +28,7 @@ import {
   stationKeyOfStop,
 } from '../lib/network.ts'
 import { departuresOptions, useFetcher, useTrip, useVehicles } from '../lib/queries.ts'
-import { pageMeta } from '../lib/seo.ts'
+import { BRAND, pageMeta } from '../lib/seo.ts'
 import { getEnv, isFixtureMode, siteInfo } from '../lib/server.server.ts'
 import { vehicleStatusText } from '../lib/trip.ts'
 import { useNow, useOnline } from '../lib/useNow.ts'
@@ -50,7 +50,7 @@ export function loader({ request, context }: Route.LoaderArgs) {
 export const meta: Route.MetaFunction = ({ loaderData }) => {
   const site = loaderData?.site ?? { siteUrl: '', indexable: false }
   return pageMeta({
-    title: 'Live train map | BrisbaneTrain',
+    title: `Live train map | ${BRAND}`,
     description: 'Where every South East Queensland train is right now, updated every 15 seconds.',
     url: `${site.siteUrl}/map`,
     site,

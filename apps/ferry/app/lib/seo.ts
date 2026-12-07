@@ -28,8 +28,9 @@ export const HOME_META = {
   title: BASE
     ? `Brisbane ferry and CityCat times | ${SITE_NAME}`
     : 'Brisbane Ferry Tracker - Live CityCat Departures',
-  description:
-    "Real-time ferry departure times for Brisbane's CityCat and CityHopper services. The quickest way to get live City Cat info!",
+  description: BASE
+    ? 'Live departure boards for every Brisbane River ferry terminal: the next CityCat, express and cross-river ferry times, with real-time Translink updates.'
+    : "Real-time ferry departure times for Brisbane's CityCat and CityHopper services. The quickest way to get live City Cat info!",
   ogDescription:
     "Live departure boards for every Brisbane ferry terminal: next CityCat and ferry times, real-time updates and today's timetable.",
 }
@@ -41,6 +42,22 @@ function transitOrigin(siteUrl: string): string {
   } catch {
     return siteUrl
   }
+}
+
+/**
+ * The 1200×630 share card: BrisbaneTransit's at its root (apps/transit/public/og-image.jpg) on its pages, as train and
+ * bus use; the standalone app keeps the BrisbaneFerry card.
+ */
+export function ogImage(siteUrl: string): { url: string; alt: string } {
+  return BASE
+    ? {
+        url: `${transitOrigin(siteUrl)}/og-image.jpg`,
+        alt: 'Brisbane Transit: live ferry, train and bus departures',
+      }
+    : {
+        url: `${siteUrl}/og-image.jpg`,
+        alt: 'BrisbaneFerry Departure Boards logo: live CityCat and ferry departures',
+      }
 }
 
 export const INTRO_HEADING = 'Brisbane ferry times: live CityCat departures'
@@ -143,7 +160,7 @@ export function homeJsonLd(siteUrl = SITE_URL) {
         browserRequirements: 'Requires JavaScript',
         isAccessibleForFree: true,
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'AUD' },
-        image: `${siteUrl}/og-image.jpg`,
+        image: ogImage(siteUrl).url,
         isPartOf: { '@id': websiteId(siteUrl) },
         areaServed: { '@type': 'City', name: 'Brisbane' },
       },
@@ -205,6 +222,7 @@ export function pageMeta(opts: {
 }) {
   const siteUrl = opts.siteUrl ?? SITE_URL
   const og = opts.ogDescription ?? opts.description
+  const image = ogImage(siteUrl)
   return [
     { title: opts.title },
     { name: 'description', content: opts.description },
@@ -217,17 +235,14 @@ export function pageMeta(opts: {
     { property: 'og:url', content: opts.url },
     { property: 'og:title', content: opts.title },
     { property: 'og:description', content: og },
-    { property: 'og:image', content: `${siteUrl}/og-image.jpg` },
+    { property: 'og:image', content: image.url },
     { property: 'og:image:width', content: '1200' },
     { property: 'og:image:height', content: '630' },
-    {
-      property: 'og:image:alt',
-      content: 'BrisbaneFerry Departure Boards logo: live CityCat and ferry departures',
-    },
+    { property: 'og:image:alt', content: image.alt },
     { name: 'twitter:card', content: 'summary_large_image' },
     { name: 'twitter:title', content: opts.title },
     { name: 'twitter:description', content: og },
-    { name: 'twitter:image', content: `${siteUrl}/og-image.jpg` },
+    { name: 'twitter:image', content: image.url },
   ]
 }
 

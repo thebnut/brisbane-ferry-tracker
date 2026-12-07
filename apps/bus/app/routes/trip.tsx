@@ -50,7 +50,7 @@ import { ApiError, fetchRoute } from '../lib/api.ts'
 import { at as appAt, BASE } from '../lib/base.ts'
 import { validateRoute, validateTrip } from '../lib/contract.server.ts'
 import { useApi } from '../lib/mode.ts'
-import { pageMeta, SITE_URL } from '../lib/seo.ts'
+import { pageMeta, SITE_NAME, SITE_URL } from '../lib/seo.ts'
 import { loaderEnv, settle } from '../lib/server.server.ts'
 import { stopHref } from '../lib/stops.ts'
 import { at, needsStopNames, schedAt, stopNamesFor, timeline, unnamedStop } from '../lib/trip.ts'
@@ -104,7 +104,7 @@ export function shouldRevalidate(args: ShouldRevalidateFunctionArgs) {
 
 export const meta: Route.MetaFunction = ({ loaderData }) => {
   const t = loaderData?.trip
-  const title = t ? `Route ${t.route.short} to ${t.headsign} | BrisbaneBus` : 'Bus trip | BrisbaneBus'
+  const title = t ? `Route ${t.route.short} to ${t.headsign} | ${SITE_NAME}` : `Bus trip | ${SITE_NAME}`
   // Trip pages are ephemeral: never indexed.
   return pageMeta({
     title,
