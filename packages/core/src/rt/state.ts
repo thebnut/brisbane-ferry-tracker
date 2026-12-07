@@ -7,15 +7,29 @@
  * - CANCELED trips stay cancelled until their scheduled end; when RT is stale a cancellation shows "unknown",
  *   never a silent return to scheduled.
  * - When RT is stale (older than STALE_AFTER_S), ordinary rows fall back to scheduled.
- * - An estimate more than MAX_UNSTATED_DELAY_S off the timetable is untrusted (shown as scheduled, never LIVE)
- *   unless the feed states that time at that stop: a propagated delay, or a departure pushed back by the arrival
- *   clamp, of that size is far more likely a wrong vehicle/block assignment than a real ferry an hour late.
+ * - An estimate more than maxUnstatedDelayS(mode) off the timetable is untrusted (shown as scheduled, never LIVE).
+ *   Bus and train: unless the feed states that time at that stop (MAX_UNSTATED_DELAY_S); a propagated delay, or a
+ *   departure pushed back by the arrival clamp, of that size is far more likely a wrong vehicle/block assignment
+ *   than a real service an hour late. Ferry: FERRY_MAX_DELAY_S, whether stated or not (see there).
  */
-import type { DepartureStatus, RtState, RtStopUpdate, RtTrip } from '../contract/index.ts'
+import type { DepartureStatus, Mode, RtState, RtStopUpdate, RtTrip } from '../contract/index.ts'
 
 export const STALE_AFTER_S = 300
-/** Largest delay (either way) we show without the feed stating it at the stop itself. */
+/** Largest delay (either way) we show without the feed stating it at the stop itself (bus, train, tram). */
 export const MAX_UNSTATED_DELAY_S = 3600
+/**
+ * Largest ferry estimate (early or late) we show at all, stated by the feed or not. TransLink's ferry feed attaches
+ * some vessels to the wrong trip and states the wrong run's times at every stop (F-01, 7 Dec 2026): every phantom in
+ * that evidence was 44-50 min off. CityCat headway is 15 min, so more than 20 min is beyond a full headway plus margin,
+ * while genuine heavy delays up to 20 min stay live. A mis-assignment of one headway is left to the GPS passed-stop
+ * guard (rt/ferry.ts).
+ */
+export const FERRY_MAX_DELAY_S = 1200
+
+/** The largest delay shown for `mode` (see MAX_UNSTATED_DELAY_S and FERRY_MAX_DELAY_S). */
+export function maxUnstatedDelayS(mode?: Mode): number {
+  return mode === 'ferry' ? FERRY_MAX_DELAY_S : MAX_UNSTATED_DELAY_S
+}
 
 export interface StopPrediction {
   estArr: number | null
@@ -50,6 +64,8 @@ function governingUpdate(updates: RtStopUpdate[], seq: number): RtStopUpdate | u
  * `updates` must be sorted by seq and carry delays (the hub normalises absolute times to delays).
  * `use` says which time the caller shows: 'dep' (a boarding row, the default) trusts an hour-plus delay only when the
  * feed states this stop's departure; 'arr' (a destination, a trip's last stop) trusts this stop's own arrival.
+ * `mode` 'ferry' applies FERRY_MAX_DELAY_S to the time shown, stated or not; other modes (or none) keep the rules
+ * above unchanged.
  */
 export function predictStop(
   trip: RtTrip | undefined,
@@ -58,6 +74,7 @@ export function predictStop(
   schedDep: number,
   rtState: RtState,
   use: 'dep' | 'arr' = 'dep',
+  mode?: Mode,
 ): StopPrediction {
   const scheduled: StopPrediction = { estArr: null, estDep: null, status: 'scheduled' }
   if (!trip || rtState === 'unavailable' || rtState === 'reloading') return scheduled
@@ -83,12 +100,16 @@ export function predictStop(
     // A departure is stated only by the feed's own departure at this stop, not derived from the arrival (or pushed
     // past the stated one by the clamp). The arrival always comes from this stop's own update.
     const depStated = (u.dep != null || u.depDelay != null) && estDep === stated
-    if (use === 'dep' && !depStated && Math.abs(estDep - schedDep) > MAX_UNSTATED_DELAY_S) return scheduled
+    if (mode === 'ferry') {
+      const off = use === 'dep' ? estDep - schedDep : estArr - schedArr
+      if (Math.abs(off) > FERRY_MAX_DELAY_S) return scheduled
+    } else if (use === 'dep' && !depStated && Math.abs(estDep - schedDep) > MAX_UNSTATED_DELAY_S)
+      return scheduled
     return { estArr, estDep, status: 'live' }
   }
   // Propagate the upstream stop's departure delay (falling back to its arrival delay).
   const delay = u.depDelay ?? u.arrDelay
-  if (delay == null || Math.abs(delay) > MAX_UNSTATED_DELAY_S) return scheduled
+  if (delay == null || Math.abs(delay) > maxUnstatedDelayS(mode)) return scheduled
   return { estArr: schedArr + delay, estDep: schedDep + delay, status: 'live' }
 }
 

@@ -1,0 +1,278 @@
+/**
+ * The ferry live-estimate guards (F-01, 7 Dec 2026), each in isolation: the 20-minute ferry cap in predictStop, the
+ * GPS passed-stop guard and the no-early-before-departure clamp (rt/ferry.ts). Terminal coordinates are TransLink's.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  FERRY_GPS_MAX_AGE_S,
+  FERRY_MAX_DELAY_S,
+  guardFerryTrip,
+  MAX_UNSTATED_DELAY_S,
+  maxUnstatedDelayS,
+  type PatternStop,
+  passedBefore,
+  predictStop,
+  type RtStopUpdate,
+  type RtTrip,
+  terminalAt,
+  type Vehicle,
+  vesselsFor,
+} from '../src/index.ts'
+
+const COORDS = new Map<string, readonly [number, number]>([
+  ['321666', [-27.475897, 153.022276]], // South Bank
+  ['319637', [-27.478495, 153.026226]], // QUT Gardens Point
+  ['317590', [-27.466871, 153.031315]], // Riverside
+  ['317580', [-27.465638, 153.033444]], // Holman Street (cross-river, 251 m from Riverside, not on the pattern)
+  ['321208', [-27.463126, 153.03765]], // Howard Smith Wharves
+  ['317589', [-27.474811, 153.042216]], // Sydney Street
+  ['317582', [-27.477332, 153.043527]], // Mowbray Park
+  ['317588', [-27.471669, 153.052479]], // New Farm Park
+])
+
+const T0 = 1_796_623_200 // 16:00 AEST, 7 Dec 2026
+const min = (m: number) => T0 + m * 60
+/** South Bank 16:00 → QUT 16:04 → Riverside 16:13 → HSW 16:18 → Sydney St 16:25 → Mowbray 16:28 → New Farm 16:32. */
+const PATTERN: PatternStop[] = [
+  ['321666', 0],
+  ['319637', 4],
+  ['317590', 13],
+  ['321208', 18],
+  ['317589', 25],
+  ['317582', 28],
+  ['317588', 32],
+].map(([stopId, m], i) => ({
+  seq: i + 1,
+  stopId: stopId as string,
+  arr: min(m as number),
+  dep: min(m as number),
+}))
+
+const KEY = 'T@20261207'
+const trip = (updates: RtStopUpdate[], extra: Partial<RtTrip> = {}): RtTrip => ({
+  key: KEY,
+  rel: 'SCHEDULED',
+  ts: 0,
+  vehicleId: 'V1',
+  updates,
+  ...extra,
+})
+const at = (stopId: string, ts: number, extra: Partial<Vehicle> = {}): Vehicle => {
+  const [lat, lon] = COORDS.get(stopId) as readonly [number, number]
+  return { id: 'V1', mode: 'ferry', tripKey: KEY, lat, lon, ts, ...extra }
+}
+/** A +46 min phantom stated at every stop. */
+const PHANTOM: RtStopUpdate[] = PATTERN.map((s) => ({
+  seq: s.seq,
+  rel: 'SCHEDULED',
+  depDelay: 2760,
+  arrDelay: 2760,
+}))
+
+const predictAt = (t: RtTrip, seq: number, mode: 'ferry' | undefined = 'ferry') => {
+  const s = PATTERN[seq - 1] as PatternStop
+  return predictStop(t, seq, s.arr, s.dep, 'live', 'dep', mode)
+}
+
+describe('ferry delay cap (predictStop)', () => {
+  const sched = 10_000
+  const stated = (delay: number) => trip([{ seq: 1, rel: 'SCHEDULED', depDelay: delay, arrDelay: delay }])
+
+  it('is 20 min for ferry and 1 h otherwise', () => {
+    expect(FERRY_MAX_DELAY_S).toBe(1200)
+    expect(maxUnstatedDelayS('ferry')).toBe(1200)
+    for (const m of ['bus', 'train', 'tram', undefined] as const)
+      expect(maxUnstatedDelayS(m)).toBe(MAX_UNSTATED_DELAY_S)
+  })
+  it('keeps a ferry delay up to 20 min live, either way', () => {
+    expect(predictStop(stated(1200), 1, sched, sched, 'live', 'dep', 'ferry')).toMatchObject({
+      status: 'live',
+    })
+    expect(predictStop(stated(-1200), 1, sched, sched, 'live', 'dep', 'ferry')).toMatchObject({
+      status: 'live',
+    })
+  })
+  it('shows a ferry more than 20 min off as scheduled, even when the feed states it at the stop', () => {
+    for (const d of [1201, 2780, -1201])
+      expect(predictStop(stated(d), 1, sched, sched, 'live', 'dep', 'ferry')).toEqual({
+        estArr: null,
+        estDep: null,
+        status: 'scheduled',
+      })
+    // The destination ('arr') side too.
+    expect(predictStop(stated(1500), 1, sched, sched, 'live', 'arr', 'ferry').status).toBe('scheduled')
+  })
+  it('caps a propagated ferry delay at 20 min', () => {
+    const t = trip([{ seq: 1, rel: 'SCHEDULED', depDelay: 1300 }])
+    expect(predictStop(t, 3, sched, sched, 'live', 'dep', 'ferry').status).toBe('scheduled')
+    expect(
+      predictStop(
+        trip([{ seq: 1, rel: 'SCHEDULED', depDelay: 600 }]),
+        3,
+        sched,
+        sched,
+        'live',
+        'dep',
+        'ferry',
+      ),
+    ).toMatchObject({ status: 'live', estDep: sched + 600 })
+  })
+  it('leaves bus and train on the 1-hour unstated rule', () => {
+    for (const mode of ['bus', 'train', undefined] as const) {
+      // Stated 46 min: live (unchanged).
+      expect(predictStop(stated(2780), 1, sched, sched, 'live', 'dep', mode)).toMatchObject({
+        status: 'live',
+        estDep: sched + 2780,
+      })
+      // Propagated 46 min: live; 61 min: scheduled (unchanged).
+      expect(
+        predictStop(
+          trip([{ seq: 1, rel: 'SCHEDULED', depDelay: 2780 }]),
+          3,
+          sched,
+          sched,
+          'live',
+          'dep',
+          mode,
+        ),
+      ).toMatchObject({ status: 'live' })
+      expect(
+        predictStop(
+          trip([{ seq: 1, rel: 'SCHEDULED', depDelay: 3660 }]),
+          3,
+          sched,
+          sched,
+          'live',
+          'dep',
+          mode,
+        ).status,
+      ).toBe('scheduled')
+    }
+  })
+  it('still cancels and skips explicitly', () => {
+    expect(predictStop(trip([], { rel: 'CANCELED' }), 1, sched, sched, 'live', 'dep', 'ferry').status).toBe(
+      'cancelled',
+    )
+    const t = trip([
+      { seq: 1, rel: 'SCHEDULED', depDelay: 2780 },
+      { seq: 2, rel: 'SKIPPED' },
+    ])
+    expect(predictStop(t, 2, sched, sched, 'live', 'dep', 'ferry').status).toBe('skipped')
+  })
+})
+
+describe('terminalAt', () => {
+  it('names the terminal a vessel is decisively at', () => {
+    expect(terminalAt(-27.471669, 153.052479, COORDS)).toBe('317588')
+    // ~140 m off New Farm Park (Mianjin II at 16:25, 7 Dec) is still New Farm Park.
+    expect(terminalAt(-27.472889, 153.052031, COORDS)).toBe('317588')
+  })
+  it('decides nothing beyond the radius', () => {
+    expect(terminalAt(-27.4675, 153.0475, COORDS)).toBeNull() // mid-river, ~500 m from anything
+  })
+  it('decides nothing between two close terminals (Riverside and Holman Street, 251 m apart)', () => {
+    expect(terminalAt(-27.466254, 153.03238, COORDS)).toBeNull() // halfway
+    expect(terminalAt(-27.466871, 153.031315, COORDS)).toBe('317590')
+  })
+})
+
+describe('passed-stop guard (GPS)', () => {
+  const now = min(30)
+
+  it('treats every stop before the terminal the vessel is at as passed', () => {
+    expect(passedBefore(PATTERN, [at('317588', now - 10)], COORDS, now)).toBe(7)
+    const g = guardFerryTrip(trip(PHANTOM), PATTERN, [at('317588', now - 10)], COORDS, now)
+    for (const seq of [1, 2, 3, 4, 5, 6])
+      expect(predictAt(g, seq, undefined)).toMatchObject({ status: 'scheduled', estDep: null })
+    // The stop it is at keeps the feed's update (the cap decides that one).
+    expect(g.updates.find((u) => u.seq === 7)).toEqual(PHANTOM[6])
+  })
+  it('a vessel AT the stop (dwelling) has not passed it', () => {
+    const t = trip([{ seq: 3, rel: 'SCHEDULED', depDelay: 90 }])
+    const g = guardFerryTrip(t, PATTERN, [at('317590', min(14))], COORDS, min(14))
+    expect(predictAt(g, 3)).toMatchObject({ status: 'live', estDep: min(13) + 90 })
+    expect(predictAt(g, 2).status).toBe('scheduled') // no update there anyway
+  })
+  it('ignores a stale position', () => {
+    const stale = at('317588', now - FERRY_GPS_MAX_AGE_S - 1)
+    expect(passedBefore(PATTERN, [stale], COORDS, now)).toBeNull()
+    expect(guardFerryTrip(trip(PHANTOM), PATTERN, [stale], COORDS, now).updates).toEqual(PHANTOM)
+    // A stale position doesn't veto a fresh one either.
+    expect(passedBefore(PATTERN, [stale, at('317588', now)], COORDS, now)).toBe(7)
+  })
+  it('does nothing for an ambiguous or off-pattern position', () => {
+    const between = { ...at('317590', now), lat: -27.466254, lon: 153.03238 }
+    const holman = at('317580', now) // a terminal, but not one this trip calls at
+    const midRiver = { ...at('317590', now), lat: -27.4675, lon: 153.0475 }
+    for (const p of [between, holman, midRiver]) {
+      expect(passedBefore(PATTERN, [p], COORDS, now)).toBeNull()
+      expect(guardFerryTrip(trip(PHANTOM), PATTERN, [p], COORDS, now).updates).toEqual(PHANTOM)
+    }
+  })
+  it('does nothing when two vessels claiming the trip disagree, or a terminal is on the pattern twice', () => {
+    expect(
+      passedBefore(PATTERN, [at('317588', now), at('321666', now, { id: 'V2' })], COORDS, now),
+    ).toBeNull()
+    const loop = [...PATTERN, { seq: 8, stopId: '317590', arr: min(40), dep: min(40) }]
+    expect(passedBefore(loop, [at('317590', now)], COORDS, now)).toBeNull()
+  })
+  it('does nothing without coordinates (a generation built before TripIndexDay.ll)', () => {
+    expect(guardFerryTrip(trip(PHANTOM), PATTERN, [at('317588', now)], new Map(), now).updates).toEqual(
+      PHANTOM,
+    )
+  })
+  it('uses the vessel whose position names the trip, never one whose position names another trip', () => {
+    const t = trip(PHANTOM, { vehicleId: 'V1' })
+    expect(vesselsFor(t, [at('317588', now, { tripKey: 'OTHER@20261207' })])).toEqual([])
+    // A position with no trip of its own counts when the trip update names that vessel.
+    expect(vesselsFor(t, [at('317588', now, { tripKey: undefined })])).toHaveLength(1)
+    expect(vesselsFor(t, [at('317588', now, { tripKey: undefined, id: 'V9' })])).toEqual([])
+    // Another mode's vehicle never counts.
+    expect(vesselsFor(t, [at('317588', now, { mode: 'bus' })])).toEqual([])
+  })
+  it('keeps explicit cancellations: SKIPPED stops stay skipped, cancelled trips are untouched', () => {
+    const t = trip([...PHANTOM.slice(0, 1), { seq: 2, rel: 'SKIPPED' }, ...PHANTOM.slice(2)])
+    const g = guardFerryTrip(t, PATTERN, [at('317588', now)], COORDS, now)
+    expect(predictAt(g, 2).status).toBe('skipped')
+    expect(predictAt(g, 3).status).toBe('scheduled')
+    const cancelled = trip([], { rel: 'CANCELED' })
+    expect(guardFerryTrip(cancelled, PATTERN, [at('317588', now)], COORDS, now)).toBe(cancelled)
+    expect(predictAt(cancelled, 3).status).toBe('cancelled')
+  })
+})
+
+describe('no early times before departure', () => {
+  const early: RtStopUpdate[] = [
+    { seq: 1, rel: 'SCHEDULED', dep: min(0), depDelay: 0 },
+    { seq: 3, rel: 'SCHEDULED', arr: min(13) - 784, arrDelay: -784, dep: min(13) - 784, depDelay: -784 },
+    { seq: 5, rel: 'SCHEDULED', arr: min(25) + 120, arrDelay: 120, dep: min(25) + 120, depDelay: 120 },
+  ]
+  it('clamps early estimates to the timetable before the trip leaves its first stop; late ones stay', () => {
+    const g = guardFerryTrip(trip(early), PATTERN, [], COORDS, min(-20))
+    expect(predictAt(g, 3)).toMatchObject({ status: 'live', estDep: min(13), estArr: min(13) })
+    expect(predictAt(g, 4)).toMatchObject({ status: 'live', estDep: min(18) }) // propagated: 0, not −784
+    expect(predictAt(g, 5)).toMatchObject({ status: 'live', estDep: min(25) + 120 })
+    expect(predictAt(g, 1)).toMatchObject({ status: 'live', estDep: min(0) })
+  })
+  it('leaves early estimates alone once the trip has left', () => {
+    const t = trip(early)
+    expect(guardFerryTrip(t, PATTERN, [], COORDS, min(1))).toBe(t)
+    expect(predictAt(t, 3).estDep).toBe(min(13) - 784)
+  })
+  it('a vessel dwelling at the origin before departure is not "past" it: still clamped', () => {
+    const g = guardFerryTrip(trip(early), PATTERN, [at('321666', min(-2))], COORDS, min(-2))
+    expect(predictAt(g, 3).estDep).toBe(min(13))
+  })
+  it('a fresh GPS fix past the first stop skips the clamp (the passed-stop guard applies instead)', () => {
+    const g = guardFerryTrip(trip(early), PATTERN, [at('321208', min(-2))], COORDS, min(-2))
+    expect(predictAt(g, 3).status).toBe('scheduled')
+    expect(predictAt(g, 5).estDep).toBe(min(25) + 120)
+  })
+  it('never touches cancelled trips or skipped stops', () => {
+    const t = trip([{ seq: 2, rel: 'SKIPPED' }, ...early.slice(1)])
+    const g = guardFerryTrip(t, PATTERN, [], COORDS, min(-20))
+    expect(predictAt(g, 2).status).toBe('skipped')
+    const c = trip([], { rel: 'DELETED' })
+    expect(guardFerryTrip(c, PATTERN, [], COORDS, min(-20))).toBe(c)
+  })
+})

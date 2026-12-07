@@ -5,6 +5,7 @@
 import {
   type Departure,
   downstreamOf,
+  type Mode,
   type RtSnapshot,
   type RtState,
   type RtTrip,
@@ -30,6 +31,8 @@ export interface MergeOptions {
   toAnyServed?: boolean
   limit?: number
   rtState: RtState
+  /** The board's mode: 'ferry' applies the ferry delay cap (FERRY_MAX_DELAY_S in rt/state.ts). */
+  mode?: Mode
   /** Rows whose effective departure is older than this many seconds are dropped. */
   graceS?: number
   /** Include the downstream stop list on each row (stopping patterns). */
@@ -156,7 +159,7 @@ export function mergeDepartures(
       const rtTrip = rt?.trips[key]
       const schedDep = gtfsToEpoch(day.serviceDate, depS)
       const schedArr = gtfsToEpoch(day.serviceDate, arrS)
-      const p = predictStop(rtTrip, seq, schedArr, schedDep, opts.rtState)
+      const p = predictStop(rtTrip, seq, schedArr, schedDep, opts.rtState, 'dep', opts.mode)
       const effective = p.estDep ?? schedDep
       if (effective < opts.nowS - grace) continue
 
@@ -167,7 +170,7 @@ export function mergeDepartures(
         let served = false
         for (const [offset, toSeq] of dests) {
           const arr = schedDep + offset
-          const pTo = predictStop(rtTrip, toSeq, arr, arr, opts.rtState, 'arr')
+          const pTo = predictStop(rtTrip, toSeq, arr, arr, opts.rtState, 'arr', opts.mode)
           if (pTo.status === 'skipped') continue
           schedArrTo = arr
           estArrTo = pTo.status === 'live' ? pTo.estArr : null

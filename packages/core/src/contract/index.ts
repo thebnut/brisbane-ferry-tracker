@@ -191,6 +191,12 @@ export const TripIndexDay = z.object({
   generation: z.string(),
   routes: z.array(RouteRef),
   stops: z.array(z.string()),
+  /**
+   * Ferry only: flat [lat, lon] pairs parallel to `stops`, so the RT hub can tell from a vessel's GPS which terminal
+   * it is at (the ferry passed-stop guard, packages/core/src/rt/ferry.ts). Optional and additive: absent on other
+   * modes and on generations built before it existed, where that guard simply doesn't run.
+   */
+  ll: z.array(z.number()).optional(),
   trips: z.array(
     z.object({
       id: z.string(),
