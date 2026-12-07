@@ -168,6 +168,30 @@ describe('ferry delay cap (predictStop)', () => {
       ).toEqual({ estArr: null, estDep: null, status: 'scheduled' })
     }
   })
+  it('stale: a capped ferry keeps only its rejected time (rawDep), never an estimate; others exactly as before', () => {
+    const none = { estArr: null, estDep: null, status: 'scheduled' }
+    expect(predictStop(stated(2880), 1, sched, sched, 'stale', 'dep', 'ferry')).toEqual({
+      ...none,
+      rawDep: sched + 2880,
+    })
+    expect(
+      predictStop(
+        trip([{ seq: 1, rel: 'SCHEDULED', depDelay: 2880 }]),
+        3,
+        sched,
+        sched,
+        'stale',
+        'dep',
+        'ferry',
+      ),
+    ).toEqual({ ...none, rawDep: sched + 2880 })
+    // Within the cap a stale ferry is plain scheduled, as before.
+    expect(predictStop(stated(600), 1, sched, sched, 'stale', 'dep', 'ferry')).toEqual(none)
+    for (const mode of ['bus', 'train', 'tram', undefined] as const) {
+      expect(predictStop(stated(2880), 1, sched, sched, 'stale', 'dep', mode)).toEqual(none)
+      expect(predictStop(stated(79 * 60), 1, sched, sched, 'stale', 'dep', mode)).toEqual(none)
+    }
+  })
   it('still cancels and skips explicitly', () => {
     expect(predictStop(trip([], { rel: 'CANCELED' }), 1, sched, sched, 'live', 'dep', 'ferry').status).toBe(
       'cancelled',
@@ -381,6 +405,24 @@ describe('capped rows stay on the board (Codex r1 #1, #3: never drop an uncancel
       expect(board(t, sched + 31, mode)).toEqual([])
       expect(board(t, sched + 600, mode)).toEqual([])
     }
+  })
+  it('a stale refresh keeps it too, as unknown with keepUntil and no estimate (F-01 fix round 3)', () => {
+    const stale = mergeDepartures([day], snap({ [`C@${D}`]: phantom(2880) }), {
+      nowS: sched + 25 * 60,
+      rtState: 'stale',
+      mode: 'ferry',
+    })
+    expect(stale).toMatchObject([
+      { status: 'unknown', estDep: null, estArrTo: null, keepUntil: sched + 2880 },
+    ])
+    // A train on a stale feed leaves at its timetable as before.
+    const t: RtTrip = {
+      ...phantom(0),
+      updates: [{ seq: 1, rel: 'SCHEDULED', arrDelay: 79 * 60, depDelay: 0 }],
+    }
+    expect(
+      mergeDepartures([day], snap({ [t.key]: t }), { nowS: sched + 31, rtState: 'stale', mode: 'train' }),
+    ).toEqual([])
   })
   it('a stop the GPS guard found passed (NO_DATA) leaves at its timetable, as before', () => {
     expect(board(phantom(0, 'NO_DATA'), sched + 31)).toEqual([])

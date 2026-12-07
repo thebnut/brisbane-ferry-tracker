@@ -128,4 +128,15 @@ describe('Saved offline: a ferry kept past its time (Departure.keepUntil, F-01 f
     ])
     expect(asScheduled([kept], NOW + 24 * 60_000 + 1000)).toEqual([])
   })
+
+  it('Saved card: a kept ferry is never the "next" departure; the next one with a time is (F-01 fix round 3)', () => {
+    const item = { id: 'ferry:317584', mode: 'ferry' as const, key: '317584', to: null, title: 'B', href: '' }
+    const kept = dep({ schedDep: s - 25 * 60, status: 'unknown', keepUntil: s + 23 * 60 })
+    const res = {
+      rtState: 'live',
+      stop: { key: '317584', name: 'B', stopIds: ['317584'] },
+      departures: [kept, dep({ schedDep: s + 300 })],
+    }
+    expect(cardModel(item, res as never, NOW)).toMatchObject({ next: s + 300, minutes: 5 })
+  })
 })

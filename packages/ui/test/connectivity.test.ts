@@ -7,6 +7,7 @@ import {
   dropDeparted,
   isNetworkAnswer,
   isOnline,
+  isRetained,
   keepRetained,
   LIVE_REFRESH_MAX_AGE_MS,
   LIVE_REQUEST_TIMEOUT_MS,
@@ -227,6 +228,12 @@ describe('keepRetained (F-01 fix round 2)', () => {
     // Still ahead of its own time: untouched.
     const ahead = row(t + 60, { keepUntil: t + 48 * 60 })
     expect(keepRetained([ahead], at, NOW, true)).toEqual([ahead])
+  })
+  it('isRetained: only a row kept past its time (unknown with keepUntil) has no time to plan with', () => {
+    expect(isRetained({ status: 'unknown', keepUntil: t })).toBe(true)
+    expect(isRetained({ status: 'unknown' })).toBe(false)
+    expect(isRetained({ status: 'scheduled', keepUntil: t })).toBe(false)
+    expect(isRetained({ status: 'live' })).toBe(false)
   })
   it('drops it once keepUntil has passed too, and never keeps a cancelled or skipped row', () => {
     expect(keepRetained([row(t - 25 * 60, { keepUntil: t - 61 })], at, NOW, true)).toEqual([])

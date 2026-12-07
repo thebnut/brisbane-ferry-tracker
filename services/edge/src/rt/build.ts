@@ -386,8 +386,22 @@ function resolveAdded(
   // The ferry no-early guard: the duplicate hasn't left its first stop yet (by its shifted timetable).
   const originDep = originSeq != null ? original?.stops.get(originSeq)?.depEpoch : undefined
   const notYetDeparted = ferryGuards && idx.mode === 'ferry' && originDep != null && nowS < originDep + shift
+  // A ferry duplicate's update that names its stop by stop_id only: the original's stop_sequence for it, when the
+  // original visits that stop exactly once (F-01 fix round 3), so the guards below see its shifted timetable. An
+  // ambiguous or unknown stop id names none. Bus and train resolve by stop_sequence only, as before.
+  const byStopId = (stopId: string): number | undefined => {
+    if (idx.mode !== 'ferry' || !original || !stopId) return undefined
+    let found: number | undefined
+    for (const [seq, s] of original.stops) {
+      if (s.stopId !== stopId) continue
+      if (found != null) return undefined
+      found = seq
+    }
+    return found
+  }
   for (const [n, u] of stus.entries()) {
     if (u.scheduleRelationship === PbStopRel.SKIPPED) continue
+    const seq = has(u, 'stopSequence') ? u.stopSequence : byStopId(u.stopId)
     const stopId =
       u.stopId || (original && has(u, 'stopSequence') ? original.stops.get(u.stopSequence)?.stopId : '')
     if (!stopId || !idx.stopIds.has(stopId)) return null
@@ -395,14 +409,14 @@ function resolveAdded(
     let dep = evTime(u.departure)
     const depStated = dep != null || evDelay(u.departure) != null
     // A duplicate's own timetable at this stop: the original's, shifted to the new start.
-    const st = original && has(u, 'stopSequence') ? original.stops.get(u.stopSequence) : undefined
+    const st = original && seq != null ? original.stops.get(seq) : undefined
     const timetable = st ? { arr: st.arrEpoch + shift, dep: st.depEpoch + shift } : undefined
     if ((arr == null || dep == null) && timetable) {
       arr ??= timetable.arr + (evDelay(u.arrival) ?? evDelay(u.departure) ?? 0)
       dep ??= timetable.dep + (evDelay(u.departure) ?? evDelay(u.arrival) ?? 0)
     }
     // Same origin rule as normaliseUpdates: the origin's arrival is the inbound vehicle, not this trip.
-    const atOrigin = originSeq != null ? has(u, 'stopSequence') && u.stopSequence === originSeq : n === 0
+    const atOrigin = originSeq != null ? seq != null && seq === originSeq : n === 0
     if (atOrigin && dep != null) arr = dep
     arr ??= dep
     dep ??= arr

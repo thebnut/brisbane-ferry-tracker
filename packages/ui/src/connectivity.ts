@@ -1256,6 +1256,14 @@ interface RetainableRow {
 }
 
 /**
+ * A row kept past its own time with no trustworthy time (keepRetained, Departure.keepUntil): it stays on the boards as
+ * "Status unknown", but is never a card's "next" departure or a leg of a timed connection, since its timetable time
+ * has gone and its live estimate was rejected (F-01).
+ */
+export const isRetained = (r: { status: string; keepUntil?: number }): boolean =>
+  r.status === 'unknown' && r.keepUntil != null
+
+/**
  * dropDeparted, except a row with `keepUntil` (a ferry whose live estimate the server rejected, Departure.keepUntil)
  * is never dropped at its own time while `keepUntil` is still ahead: the service may still be to come. Past its own
  * time such a row shows as "Status unknown", with no estimate, the way the server sends it once its timetable has

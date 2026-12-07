@@ -20,6 +20,7 @@ import {
 } from '@bft/ui'
 import {
   isNetworkAnswer,
+  isRetained,
   noLiveLabel,
   type OfflineCopy,
   retryWhenBack,
@@ -91,9 +92,12 @@ const clockDay = (epochS: number, nowMs: number) => {
   return day ? `${formatClock(epochS)} ${day}` : formatClock(epochS)
 }
 
-/** Only boardable services: a cancelled or skipped (not stopping here) one is never "next". */
+/**
+ * Only boardable services: a cancelled or skipped (not stopping here) one is never "next", nor a ferry kept past its
+ * time as "Status unknown" (@bft/ui isRetained, F-01).
+ */
 const boardable = (res: DeparturesResponse | undefined) =>
-  (res?.departures ?? []).filter((d) => d.status !== 'cancelled' && d.status !== 'skipped')
+  (res?.departures ?? []).filter((d) => d.status !== 'cancelled' && d.status !== 'skipped' && !isRetained(d))
 
 /** The card's LIVE pill: its next departure is live, from a live feed. */
 const marksLive = (res: DeparturesResponse | undefined): boolean =>

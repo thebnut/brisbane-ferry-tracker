@@ -56,7 +56,8 @@ const TRIPS: Record<string, SynthTrip[]> = {
   ],
 }
 
-async function answerAt(hms: string) {
+/** The Worker app with the hub cycled at `hms`; `get` answers the board at the clock's current time. */
+async function serve(hms: string) {
   const clock = new Clock(epoch(D, hms) * 1000)
   const tree = buildTree('g1', TRIPS)
   const up = new FakeUpstream()
@@ -102,10 +103,15 @@ async function answerAt(hms: string) {
     combinedFeeds: cfg.combined,
     polledModes: cfg.modes,
   })
-  const res = await app.request('/v1/ferry/stops/317584/departures?to=317590')
-  expect(res.status).toBe(200)
-  return DeparturesResponse.parse(await res.json())
+  const get = async () => {
+    const res = await app.request('/v1/ferry/stops/317584/departures?to=317590')
+    expect(res.status).toBe(200)
+    return DeparturesResponse.parse(await res.json())
+  }
+  return { clock, get }
 }
+
+const answerAt = async (hms: string) => (await serve(hms)).get()
 
 describe('a capped ferry stays in the /v1 answer past its timetable (Codex r2 #1)', () => {
   it('at 16:25 the 16:00 departure the feed puts 48 min late is still there, unknown, kept until 16:48', async () => {
@@ -141,5 +147,26 @@ describe('a capped ferry stays in the /v1 answer past its timetable (Codex r2 #1
   it('once the rejected time has passed too, it leaves', async () => {
     const body = await answerAt('16:49:00')
     expect(body.departures.map((d) => d.tripInstance)).toEqual([`F1655@${D}`])
+  })
+
+  it('a live-to-stale refresh keeps it too: at 16:25 on a stale feed it is still unknown, kept until 16:48 (r3 #1)', async () => {
+    // The feed last answered at 16:19 (live, row kept); the refresh at 16:25 finds it six minutes old.
+    const s = await serve('16:19:00')
+    const live = await s.get()
+    expect(live.rtState).toBe('live')
+    expect(live.departures[0]).toMatchObject({ tripInstance: `F1600@${D}`, status: 'unknown' })
+    s.clock.advance(6 * 60_000)
+    const stale = await s.get()
+    expect(stale.rtState).toBe('stale')
+    expect(stale.departures.map((d) => [d.tripInstance, d.status])).toEqual([
+      [`F1600@${D}`, 'unknown'],
+      [`F1655@${D}`, 'scheduled'],
+    ])
+    // No live estimate comes back on the stale path: only the retention time.
+    expect(stale.departures[0]).toMatchObject({
+      estDep: null,
+      estArrTo: null,
+      keepUntil: epoch(D, '16:48:00'),
+    })
   })
 })

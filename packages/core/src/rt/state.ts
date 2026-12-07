@@ -6,7 +6,8 @@
  * - SKIPPED stops render as "not stopping here" and are transparent for propagation.
  * - CANCELED trips stay cancelled until their scheduled end; when RT is stale a cancellation shows "unknown",
  *   never a silent return to scheduled.
- * - When RT is stale (older than STALE_AFTER_S), ordinary rows fall back to scheduled.
+ * - When RT is stale (older than STALE_AFTER_S), ordinary rows fall back to scheduled (a ferry the cap rejected keeps
+ *   only its rejected time, rawDep, so a board still retains it).
  * - An estimate more than maxUnstatedDelayS(mode) off the timetable is untrusted (shown as scheduled, never LIVE).
  *   Bus and train: unless the feed states that time at that stop (MAX_UNSTATED_DELAY_S); a propagated delay, or a
  *   departure pushed back by the arrival clamp, of that size is far more likely a wrong vehicle/block assignment
@@ -88,7 +89,13 @@ export function predictStop(
   if (trip.rel === 'CANCELED' || trip.rel === 'DELETED') {
     return { estArr: null, estDep: null, status: rtState === 'stale' ? 'unknown' : 'cancelled' }
   }
-  if (rtState === 'stale') return scheduled
+  if (rtState === 'stale') {
+    // Stale: no live estimate is shown. A ferry the cap rejected still keeps its retention time (rawDep), so a stale
+    // refresh never drops a row a live one kept (F-01 fix round 3); bus, train and tram return as before.
+    if (mode !== 'ferry') return scheduled
+    const rawDep = predictStop(trip, seq, schedArr, schedDep, 'live', use, mode).rawDep
+    return rawDep != null ? { ...scheduled, rawDep } : scheduled
+  }
 
   const exact = trip.updates.find((u) => u.seq === seq)
   if (exact?.rel === 'SKIPPED') return { estArr: null, estDep: null, status: 'skipped' }

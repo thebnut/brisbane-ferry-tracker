@@ -5,6 +5,7 @@
  *   trip that shares the vehicle id. Only a position with no trip descriptor at all may be tied by vehicle id.
  * - #3: a DUPLICATED ferry trip whose stop time the cap rejected is a scheduled row with no estimate, not LIVE.
  * F-01 fix round 2 (Codex r2 #4): a DUPLICATED ferry trip gets the no-early guard against its shifted timetable.
+ * F-01 fix round 3 (Codex r3 #2): so does one whose updates name stops by stop_id only, and the 20-min cap too.
  */
 import { type Departure, mergeDepartures, type RtSnapshot } from '@bft/core'
 import { fromBinary } from '@bufbuild/protobuf'
@@ -34,8 +35,24 @@ const TRIPS: SynthTrip[] = [
       ['C', '18:20:00'],
     ],
   },
+  // A loop that calls at A twice, then D (Hawthorne): A is an ambiguous stop id for its duplicates (r3 #2).
+  {
+    id: 'L',
+    route: 'F1-18',
+    stops: [
+      ['A', '19:00:00'],
+      ['B', '19:10:00'],
+      ['A', '19:20:00'],
+      ['D', '19:30:00'],
+    ],
+  },
 ]
-const LL = { A: [-27.475897, 153.022276], B: [-27.466871, 153.031315], C: [-27.471669, 153.052479] }
+const LL = {
+  A: [-27.475897, 153.022276],
+  B: [-27.466871, 153.031315],
+  C: [-27.471669, 153.052479],
+  D: [-27.464088, 153.059208],
+}
 const NOW = epoch(D0, '16:05:00')
 const AT_C = { latitude: LL.C[0] as number, longitude: LL.C[1] as number }
 
@@ -212,5 +229,83 @@ describe('no early times on a DUPLICATED ferry before it leaves its first stop (
     )
     const snap = build([], true, [added], at1545)
     expect(snap.trips[`rt:NEW@${D0}`]?.added?.stops[0]).toMatchObject({ dep: epoch(D0, '15:50:00') })
+  })
+})
+
+describe('a DUPLICATED ferry whose updates name stops by stop_id only (Codex r3 #2)', () => {
+  // A duplicate of `original` started at 16:00, its updates carrying stop_id and absolute times, no stop_sequence.
+  type Stu = Parameters<typeof tripUpdate>[2]
+  const dupById = (stus: Stu, original = 'T18', origStart = '18:00:00') => {
+    const ent = tripUpdate(
+      'dup',
+      { tripId: original, startDate: D0, startTime: origStart, routeId: 'F1-18', scheduleRelationship: 6 },
+      stus,
+    )
+    ;(ent.tripUpdate as { tripProperties?: unknown }).tripProperties = {
+      tripId: 'DUP',
+      startDate: D0,
+      startTime: '16:00:00',
+    }
+    return ent
+  }
+  const at = (hms: string) => epoch(D0, hms)
+  const times = (snap: RtSnapshot) =>
+    snap.trips[`rt:DUP@${D0}`]?.added?.stops.map((x) => [x.stopId, x.dep, x.raw])
+  const at1545 = at('15:45:00')
+
+  it('before it leaves its first stop, a stop-id-only 15:50 shows no earlier than its 16:00 timetable', () => {
+    const stus = [
+      { stopId: 'A', depTime: at('15:50:00') },
+      { stopId: 'B', arrTime: at('16:00:00'), depTime: at('16:00:00') },
+      { stopId: 'C', arrTime: at('16:10:00') },
+    ]
+    expect(times(build([], true, [dupById(stus)], at1545))).toEqual([
+      ['A', at('16:00:00'), undefined],
+      ['B', at('16:10:00'), undefined],
+      ['C', at('16:20:00'), undefined],
+    ])
+    expect(rows(build([], true, [dupById(stus)], at1545), at1545)).toMatchObject([
+      { status: 'live', estDep: at('16:00:00') },
+    ])
+    // Without the guards the feed's 15:50 shows.
+    expect(rows(build([], false, [dupById(stus)], at1545), at1545)).toMatchObject([
+      { estDep: at('15:50:00') },
+    ])
+  })
+
+  it('a stop-id-only time 48 min off its timetable is capped: scheduled with no estimate, kept via raw', () => {
+    const stus = [
+      { stopId: 'A', depTime: at('16:48:00') },
+      { stopId: 'B', arrTime: at('16:58:00'), depTime: at('16:58:00') },
+      { stopId: 'C', arrTime: at('17:08:00') },
+    ]
+    const snap = build([], true, [dupById(stus)])
+    expect(times(snap)).toEqual([
+      ['A', at('16:00:00'), at('16:48:00')],
+      ['B', at('16:10:00'), at('16:58:00')],
+      ['C', at('16:20:00'), at('17:08:00')],
+    ])
+    expect(rows(snap, at('15:55:00'))).toMatchObject([
+      { status: 'scheduled', estDep: null, estArrTo: null, keepUntil: at('16:48:00') },
+    ])
+  })
+
+  it('a stop id the original visits twice, or not at all, names no timetable stop: left as the feed gives it', () => {
+    // L calls at A twice: ambiguous.
+    const loop = dupById(
+      [
+        { stopId: 'A', depTime: at('15:50:00') },
+        { stopId: 'B', arrTime: at('16:10:00'), depTime: at('16:10:00') },
+      ],
+      'L',
+      '19:00:00',
+    )
+    expect(times(build([], true, [loop], at1545))?.[0]).toEqual(['A', at('15:50:00'), undefined])
+    // T18 never calls at D: unknown.
+    const off = dupById([
+      { stopId: 'D', depTime: at('15:50:00') },
+      { stopId: 'C', arrTime: at('16:20:00') },
+    ])
+    expect(times(build([], true, [off], at1545))?.[0]).toEqual(['D', at('15:50:00'), undefined])
   })
 })

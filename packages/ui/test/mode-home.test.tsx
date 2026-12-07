@@ -9,6 +9,7 @@ import {
   LiveReports,
   NearPlaceRow,
   SavedEmpty,
+  showsLive,
   UseLocationRow,
   useLiveReports,
   useReportLive,
@@ -249,6 +250,24 @@ describe('homeCard', () => {
     )
     expect(card.minutes).toBe(2)
     expect(card.next).toBe(s + 120)
+  })
+
+  it('a ferry kept past its time as "Status unknown" (keepUntil) is never the next departure (F-01 fix round 3)', () => {
+    const kept = { ...d(s - 25 * 60, null, 'unknown', 'k@1'), keepUntil: s + 23 * 60 }
+    const res = {
+      rtState: 'live',
+      stop: { name: 'Stop' },
+      to: null,
+      departures: [kept, d(s + 300, s + 300, 'live')],
+    }
+    const card = homeCard('ferry', res, NOW, 'Stop', '1')
+    expect(card.next).toBe(s + 300)
+    expect(card.minutes).toBe(5)
+    expect(showsLive(res)).toBe(true)
+    // An ordinary unknown row (a stale cancellation) is handled as before.
+    expect(
+      homeCard('ferry', { ...res, departures: [d(s + 120, null, 'unknown')] }, NOW, 'Stop', '1').next,
+    ).toBe(s + 120)
   })
 
   it('an extra service says so; an arrival is never before the departure shown (Codex r3)', () => {

@@ -289,6 +289,25 @@ describe('79-min-late ferry row (smoke round 9)', () => {
       },
     )
 
+    it.each(['train', 'bus'] as const)(
+      'a %s duplicate whose updates name stops by stop_id only is unchanged from before F-01 (no timetable lookup)',
+      (mode) => {
+        const snap = dupSnap(
+          [
+            { stopId: UQ, depTime: epoch(D0, '15:15:00') },
+            { stopId: WEST_END, arrTime: epoch(D0, '16:39:00'), depTime: epoch(D0, '16:39:00') },
+          ],
+          undefined,
+          mode,
+        )
+        // The feed's times exactly, as on origin/develop: stop-id-only resolution is ferry only (F-01 fix round 3).
+        expect(snap.trips[`rt:DUP@${D0}`]?.added?.stops).toEqual([
+          { stopId: UQ, seq: 1, arr: epoch(D0, '15:15:00'), dep: epoch(D0, '15:15:00') },
+          { stopId: WEST_END, seq: 2, arr: epoch(D0, '16:39:00'), dep: epoch(D0, '16:39:00') },
+        ])
+      },
+    )
+
     it('a duplicate stop with a stated hour-plus departure delay keeps it (train)', () => {
       const snap = dupSnap(
         [
