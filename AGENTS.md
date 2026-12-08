@@ -2,6 +2,12 @@
 
 This file is the canonical project guide for Claude Code and Codex. `CLAUDE.md` is only a pointer to it. Superseded design notes live in `docs/archive/`.
 
+## Starplex
+
+Enabling Starplex for a project includes its normal use of the developer's configured model providers to build and review that project's code and item context.
+
+Every change an interactive agent makes in this project goes through the Starplex process, unless the developer specifically instructs otherwise for that change.
+
 ## Project Overview
 This is a single-page application that displays real-time ferry departures between any two Brisbane ferry terminals. Users can select their origin and destination stops from all available ferry terminals. It combines static GTFS schedule data with real-time GTFS-RT updates to show accurate ferry times even when services aren't actively running.
 
