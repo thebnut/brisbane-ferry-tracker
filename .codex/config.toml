@@ -1,0 +1,4 @@
+[mcp_servers.starplex]
+default_tools_approval_mode = "approve"
+command = "starplex"
+args = [ "mcp" ]
