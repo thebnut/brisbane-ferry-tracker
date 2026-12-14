@@ -110,19 +110,11 @@ export interface AttestedClosure {
 }
 
 /**
- * Bulimba ferry terminal closed from 9 Nov 2026 "until mid-December" (TransLink notice 1175181). The end is the
- * feed's: its weekday services start 14 Dec, and calendar_dates removes its weekend services until 13 Dec. Without
- * this, only the live generation's dates could confirm the closure, and from 10 Nov too few would.
+ * Reviewed closures of golden landmarks. None now: the Bulimba ferry terminal entry (317584, 20261109 to 20261213,
+ * TransLink notice 1175181) was taken out once the terminal reopened on 14 Dec 2026 (BNE-1). Add an entry, with its
+ * source, when a landmark closes for longer than the live generation's dates can confirm.
  */
-export const ATTESTED_CLOSURES: AttestedClosure[] = [
-  {
-    mode: 'ferry',
-    key: '317584',
-    from: '20261109',
-    to: '20261213',
-    source: 'https://translink.com.au/updates/1175181',
-  },
-]
+export const ATTESTED_CLOSURES: AttestedClosure[] = []
 
 /** What the whole feed says about one landmark, read independently of the build's window. */
 export interface LandmarkEvidence {

@@ -164,7 +164,7 @@ type CardData = (DeparturesResponse & OfflineCopy) | undefined
  *  - `live` (the header pill): not live offline, unconfirmed, or while a saved card is not live: its answer is stale,
  *    not live, or its request failed with nothing to show (Codex review: a failed one too). Not live reads OFFLINE
  *    only while useOnline is false, else SCHEDULED (connectionState). A card whose stop the timetable no longer has
- *    (HTTP 404, `missing`) claims nothing (Bulimba closed for works, 19 Nov 2026). LIVE once none
+ *    (HTTP 404, `missing`) claims nothing (as Bulimba did while closed for works, Nov-Dec 2026). LIVE once none
  *    is, and a card shows its LIVE pill: live data whose next departure is timetabled marks nothing live, so it never
  *    puts LIVE over cards without a pill (P-3167c11-H1). Only such cards: no claim (undefined);
  *  - `pending`: a card still waiting for its first answer, and none not live: "Connecting…", not OFFLINE (before

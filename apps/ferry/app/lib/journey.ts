@@ -7,15 +7,13 @@
 import { TERMINALS, type Terminal, terminalById, terminalBySlug } from './terminals.ts'
 
 /**
- * Terminals closed for works: left out of Popular, of the planner's nearest-terminal default and of change points, and
- * labelled in the lists. Bulimba: gangway works from 9 Nov 2026, reopening "mid-December" (Brisbane City Council,
- * TransLink) with no confirmed date; TransLink's timetable has no Bulimba services meanwhile, and its board says so
- * (a 404 "unknown stop"). Removed by hand once the reopening is confirmed (and 317584 is back in the timetable), never
- * by a guessed date.
+ * Terminals closed for works, by stop id ({ note: 'Closed for works' }): left out of Popular, of the planner's
+ * nearest-terminal default and of change points, and labelled in the lists. An entry is added by hand when TransLink
+ * confirms a closure and taken out by hand once the reopening is confirmed (the stop back in the timetable), never by a
+ * guessed date. None now: Bulimba (317584, gangway works 9 Nov 2026) reopened with live departures on 14 Dec 2026
+ * (BNE-1).
  */
-export const CLOSED: Record<string, { note: string }> = {
-  '317584': { note: 'Closed for works' },
-}
+export const CLOSED: Record<string, { note: string }> = {}
 
 /** The terminal's closure note while it is closed, else null. `nowMs` is kept for a dated closure later. */
 export function closedNote(id: string, _nowMs: number): string | null {
