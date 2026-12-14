@@ -8,6 +8,8 @@ Enabling Starplex for a project includes its normal use of the developer's confi
 
 Every change an interactive agent makes in this project goes through the Starplex process, unless the developer specifically instructs otherwise for that change.
 
+`starplex-setup.sh` at the repo root prepares a worktree: it checks for Node 22 and pnpm 12.14.0, runs `pnpm install --frozen-lockfile`, and installs Playwright's chromium only when `STARPLEX_SETUP_PLAYWRIGHT=1`. Running it again changes nothing tracked by git.
+
 ## Project Overview
 This is a single-page application that displays real-time ferry departures between any two Brisbane ferry terminals. Users can select their origin and destination stops from all available ferry terminals. It combines static GTFS schedule data with real-time GTFS-RT updates to show accurate ferry times even when services aren't actively running.
 
