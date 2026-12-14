@@ -12,6 +12,7 @@ import { connection } from '../app/components/ChangePlan.tsx'
 import { landmarkResult } from '../app/components/PlannerSheets.tsx'
 import { visibleRows } from '../app/lib/departures.ts'
 import {
+  CLOSED,
   closedNote,
   closestTerminals,
   isDirect,
@@ -29,36 +30,36 @@ const id = (slug: string) => {
   if (!t) throw new Error(`no terminal ${slug}`)
   return t.id
 }
-/** 19 Nov 2026, noon AEST: Bulimba closed for works. */
-const CLOSED_DAY = Date.UTC(2026, 10, 19, 2)
-/** 20 Dec 2026, after the "mid-December" reopening council gave without a date. */
+/** 19 Nov 2026, noon AEST (closures are not dated, so any day will do). */
+const DAY = Date.UTC(2026, 10, 19, 2)
+/** 20 Dec 2026, noon AEST. */
 const LATER = Date.UTC(2026, 11, 20, 2)
 
 describe('planTrip', () => {
   it('a direct ferry', () => {
-    expect(planTrip(id('new-farm-park'), id('howard-smith-wharves'), CLOSED_DAY)).toEqual({ kind: 'direct' })
+    expect(planTrip(id('new-farm-park'), id('howard-smith-wharves'), DAY)).toEqual({ kind: 'direct' })
     expect(isDirect(id('south-bank'), id('uq-st-lucia'))).toBe(true)
   })
 
   it('the cross-river ferries: one change, at the terminal both legs reach', () => {
-    const dockside = planTrip(id('dockside'), id('howard-smith-wharves'), CLOSED_DAY)
+    const dockside = planTrip(id('dockside'), id('howard-smith-wharves'), DAY)
     expect(dockside.kind === 'change' && dockside.via.slug).toBe('sydney-street')
-    const holman = planTrip(id('holman-street'), id('south-bank'), CLOSED_DAY)
+    const holman = planTrip(id('holman-street'), id('south-bank'), DAY)
     expect(holman.kind === 'change' && holman.via.slug).toBe('riverside')
-    const museum = planTrip(id('maritime-museum'), id('new-farm-park'), CLOSED_DAY)
+    const museum = planTrip(id('maritime-museum'), id('new-farm-park'), DAY)
     expect(museum.kind === 'change' && museum.via.slug).toBe('qut-gardens-point')
     // And the other way.
-    const toHolman = planTrip(id('uq-st-lucia'), id('holman-street'), CLOSED_DAY)
+    const toHolman = planTrip(id('uq-st-lucia'), id('holman-street'), DAY)
     expect(toHolman.kind === 'change' && toHolman.via.slug).toBe('riverside')
   })
 
   it('two cross-river ferries apart: no one-change trip', () => {
-    expect(planTrip(id('dockside'), id('holman-street'), CLOSED_DAY)).toEqual({ kind: 'none' })
+    expect(planTrip(id('dockside'), id('holman-street'), DAY)).toEqual({ kind: 'none' })
   })
 
   it('the same terminal, or an unknown one', () => {
-    expect(planTrip(id('riverside'), id('riverside'), CLOSED_DAY)).toEqual({ kind: 'same' })
-    expect(planTrip('nope', id('riverside'), CLOSED_DAY)).toEqual({ kind: 'none' })
+    expect(planTrip(id('riverside'), id('riverside'), DAY)).toEqual({ kind: 'same' })
+    expect(planTrip('nope', id('riverside'), DAY)).toEqual({ kind: 'none' })
   })
 
   it('every pair of terminals is direct, one change, the same, or (only between cross-river ferries) none', () => {
@@ -76,33 +77,61 @@ describe('planTrip', () => {
   })
 })
 
-describe('a closed terminal (Bulimba, from 9 Nov 2026 until its reopening is confirmed)', () => {
-  it('has a note, whatever the date: it reopens only when the entry is taken out', () => {
-    expect(closedNote(id('bulimba'), CLOSED_DAY)).toBe('Closed for works')
-    expect(closedNote(id('bulimba'), LATER)).toBe('Closed for works')
-    expect(closedNote(id('riverside'), CLOSED_DAY)).toBeNull()
+describe('Bulimba, reopened on 14 Dec 2026 (BNE-1)', () => {
+  it('has no closure note', () => {
+    expect(closedNote(id('bulimba'), DAY)).toBeNull()
+    expect(closedNote(id('bulimba'), LATER)).toBeNull()
   })
 
-  it('is left out of Popular', () => {
+  it('is in Popular again', () => {
     expect(popularTerminals(LATER).map((t) => t.slug)).toEqual([
       'south-bank',
       'howard-smith-wharves',
       'northshore-hamilton',
       'new-farm-park',
       'uq-st-lucia',
+      'bulimba',
     ])
+  })
+
+  it('is the nearest start from its own wharf', () => {
+    const bulimba = terminalBySlug('bulimba')
+    if (!bulimba) throw new Error('no Bulimba')
+    expect(nearestStart(bulimba.lat, bulimba.lng, null, DAY)?.slug).toBe('bulimba')
+    expect(closestTerminals(bulimba.lat, bulimba.lng, DAY).map((c) => c.terminal.slug)).toContain('bulimba')
+  })
+})
+
+describe('a closed terminal (a CLOSED entry, as Bulimba had from 9 Nov to 13 Dec 2026)', () => {
+  let closedId: string
+  beforeEach(() => {
+    closedId = id('bulimba')
+    CLOSED[closedId] = { note: 'Closed for works' }
+  })
+  afterEach(() => {
+    delete CLOSED[closedId]
+  })
+
+  it('has a note, whatever the date: it reopens only when the entry is taken out', () => {
+    expect(closedNote(closedId, DAY)).toBe('Closed for works')
+    expect(closedNote(closedId, LATER)).toBe('Closed for works')
+    expect(closedNote(id('riverside'), DAY)).toBeNull()
+  })
+
+  it('is left out of Popular', () => {
+    expect(popularTerminals(LATER).map((t) => t.slug)).not.toContain('bulimba')
   })
 
   it('is never the nearest start, nor a change point', () => {
     const bulimba = terminalBySlug('bulimba')
     if (!bulimba) throw new Error('no Bulimba')
-    expect(nearestStart(bulimba.lat, bulimba.lng, null, CLOSED_DAY)?.slug).not.toBe('bulimba')
-    expect(closestTerminals(bulimba.lat, bulimba.lng, CLOSED_DAY).map((c) => c.terminal.slug)).not.toContain(
+    expect(nearestStart(bulimba.lat, bulimba.lng, null, DAY)?.slug).not.toBe('bulimba')
+    expect(closestTerminals(bulimba.lat, bulimba.lng, DAY).map((c) => c.terminal.slug)).not.toContain(
       'bulimba',
     )
     for (const a of TERMINALS)
       for (const b of TERMINALS) {
-        const p = planTrip(a.id, b.id, CLOSED_DAY)
+        const p = planTrip(a.id, b.id, DAY)
         if (p.kind === 'change') expect(p.via.slug).not.toBe('bulimba')
       }
   })
@@ -112,14 +141,14 @@ describe('nearestStart', () => {
   // Streets Beach, South Bank Parklands.
   const HERE = { lat: -27.4776, lon: 153.0228 }
   it('the nearest open terminal', () => {
-    expect(nearestStart(HERE.lat, HERE.lon, null, CLOSED_DAY)?.slug).toBe('south-bank')
+    expect(nearestStart(HERE.lat, HERE.lon, null, DAY)?.slug).toBe('south-bank')
   })
   it('with a destination: the closest of the three with a direct ferry there, never the destination itself', () => {
-    expect(nearestStart(HERE.lat, HERE.lon, id('south-bank'), CLOSED_DAY)?.slug).not.toBe('south-bank')
+    expect(nearestStart(HERE.lat, HERE.lon, id('south-bank'), DAY)?.slug).not.toBe('south-bank')
     // Near Kangaroo Point's cross-river stop, for Riverside: Holman Street runs straight there.
     const holman = terminalBySlug('holman-street')
     if (!holman) throw new Error('no Holman Street')
-    const start = nearestStart(holman.lat, holman.lng, id('new-farm-park'), CLOSED_DAY)
+    const start = nearestStart(holman.lat, holman.lng, id('new-farm-park'), DAY)
     expect(start && isDirect(start.id, id('new-farm-park'))).toBe(true)
   })
 })

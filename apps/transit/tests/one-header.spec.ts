@@ -290,7 +290,7 @@ function connectionTests() {
     page,
     context,
   }) => {
-    // 19 Nov 2026: Bulimba ferry terminal closed for works, the API 404s it ("unknown stop").
+    // As on 19 Nov 2026, when Bulimba ferry terminal was closed for works and the API 404'd it ("unknown stop").
     await page.addInitScript(() => {
       localStorage.setItem('bft-ferry-favourites', JSON.stringify([{ from: '317584', to: '317590' }]))
       localStorage.setItem(

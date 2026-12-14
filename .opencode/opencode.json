@@ -1,0 +1,11 @@
+{
+  "mcp": {
+    "starplex": {
+      "type": "local",
+      "command": [
+        "starplex",
+        "mcp"
+      ]
+    }
+  }
+}

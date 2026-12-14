@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "starplex": {
+      "command": "starplex",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}
