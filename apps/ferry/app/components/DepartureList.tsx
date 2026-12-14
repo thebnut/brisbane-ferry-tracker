@@ -60,7 +60,7 @@ export interface DepartureListProps {
   error: boolean
   /**
    * The request failed because the timetable no longer has this terminal (HTTP 404, @bft/ui isMissingStop): closed for
-   * works, not a connection problem (Bulimba, 9 Nov to mid-Dec 2026).
+   * works, not a connection problem (as Bulimba was, 9 Nov to 13 Dec 2026).
    */
   missing?: boolean
   onRetry: () => void

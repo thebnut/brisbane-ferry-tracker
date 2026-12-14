@@ -23,8 +23,8 @@ test('From comes first, then To; Popular fills To and asks where you start; the 
   expect(from && to && from.y < to.y).toBe(true)
   const popular = planner(page).getByRole('list', { name: 'Popular destinations' })
   await expect(popular.getByRole('button')).toContainText(['South Bank', 'Howard Smith Wharves'])
-  // Bulimba is closed for works (apps/ferry/app/lib/journey.ts CLOSED): not featured.
-  await expect(popular.getByRole('button', { name: 'Bulimba' })).toHaveCount(0)
+  // Bulimba reopened on 14 Dec 2026 (BNE-1): featured again.
+  await expect(popular.getByRole('button', { name: 'Bulimba' })).toHaveCount(1)
 
   await popular.getByRole('button', { name: 'Howard Smith Wharves' }).click()
   const start = sheet(page, 'Where are you starting?')
@@ -255,17 +255,17 @@ test.describe('Train', () => {
   })
 })
 
-test('a trip to a closed terminal is never "Direct ferry"; the board picker leaves it out (Codex release review)', async ({
+test('Bulimba, reopened on 14 Dec 2026 (BNE-1), is a direct trip again and the board picker offers it', async ({
   page,
 }) => {
-  // A saved pair or deep link to Bulimba (closed for works, apps/ferry/app/lib/journey.ts CLOSED).
+  // A saved pair or deep link to Bulimba: no closure note now that its CLOSED entry is gone.
   await page.goto('/ferry/terminal/riverside?to=bulimba')
   const header = page.locator('[data-board-header]')
-  await expect(header.locator('[data-kicker]')).toHaveText('Your trip')
-  await expect(header).toContainText('Bulimba is closed for works.')
+  await expect(header.locator('[data-kicker]')).toHaveText('Your trip · Direct ferry')
+  await expect(header).not.toContainText('closed for works')
   await page.goto('/ferry/terminal/riverside')
   await page.locator('[data-destination-field]').click()
   const pick = sheet(page, 'Where are you going from Riverside?')
   await expect(pick.getByRole('button', { name: 'Hawthorne' })).toBeVisible()
-  await expect(pick.getByRole('button', { name: 'Bulimba' })).toHaveCount(0)
+  await expect(pick.getByRole('button', { name: 'Bulimba' })).toBeVisible()
 })
