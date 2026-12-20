@@ -311,10 +311,15 @@ describe('no early times before departure', () => {
     expect(predictAt(g, 5)).toMatchObject({ status: 'live', estDep: min(25) + 120 })
     expect(predictAt(g, 1)).toMatchObject({ status: 'live', estDep: min(0) })
   })
-  it('leaves early estimates alone once the trip has left', () => {
+  it('once the trip has left, with no GPS to vouch for it, early estimates are floored at 2 min early (BNE-3)', () => {
+    // Before BNE-3 this case returned the trip unchanged (a 13 min early estimate stood). Without a fresh position
+    // putting the vessel at the stop or the one before, an estimate more than 120 s early is floored; late ones stay.
     const t = trip(early)
-    expect(guardFerryTrip(t, PATTERN, [], COORDS, min(1))).toBe(t)
-    expect(predictAt(t, 3).estDep).toBe(min(13) - 784)
+    const g = guardFerryTrip(t, PATTERN, [], COORDS, min(1))
+    expect(predictAt(t, 3).estDep).toBe(min(13) - 784) // as the feed gave it
+    expect(predictAt(g, 3)).toMatchObject({ status: 'live', estDep: min(13) - 120, estArr: min(13) - 120 })
+    expect(predictAt(g, 4).estDep).toBe(min(18) - 120) // propagated from the floored update
+    expect(predictAt(g, 5).estDep).toBe(min(25) + 120) // late: untouched
   })
   it('a vessel dwelling at the origin before departure is not "past" it: still clamped', () => {
     const g = guardFerryTrip(trip(early), PATTERN, [at('321666', min(-2))], COORDS, min(-2))

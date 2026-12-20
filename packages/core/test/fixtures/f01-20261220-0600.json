@@ -1,0 +1,451 @@
+{
+ "_source": "QA run 2026-12-20-0600-weekly-deep (f01-sample-0601.json and f01-track.json, Riverside 317590 board and ferry vehicles, trimmed to the two F1 trips). patterns: the same trip ids and stop sequences in schedule-data/latest.json (static timetable, times shifted to 20 Dec 2026; Riverside seq 8 06:38 and seq 10 06:45 match the board). terminals: TransLink SEQ ferry stops.txt as in services/edge/test/fixtures/ferry-trip-match/stops.txt.",
+ "nowS": 1797710450,
+ "board": [
+  {
+   "tripInstance": "37622103-BCC 26_27-42971@20261220",
+   "stopSequence": 8,
+   "stopId": "317590",
+   "headsign": "Northshore Hamilton",
+   "schedDep": 1797712680,
+   "estDep": 1797711945,
+   "vehicleId": "D86D5BD7AAF5C603A783FE8A6BF771A6_Kurilpa II"
+  },
+  {
+   "tripInstance": "37622156-BCC 26_27-42971@20261220",
+   "stopSequence": 10,
+   "stopId": "317590",
+   "headsign": "UQ St Lucia",
+   "schedDep": 1797713100,
+   "estDep": 1797712404,
+   "vehicleId": "D86D5BD7AAF5C603A783FE8A6BF771A6_Mianjin II"
+  }
+ ],
+ "vehicles": [
+  {
+   "id": "D86D5BD7AAF5C603A783FE8A6BF771A6_Kurilpa II",
+   "mode": "ferry",
+   "lat": -27.49686050415039,
+   "lon": 153.01971435546875,
+   "ts": 1797710423,
+   "label": "Kurilpa II",
+   "tripKey": "37622103-BCC 26_27-42971@20261220",
+   "status": "STOPPED_AT",
+   "stopId": "319665"
+  },
+  {
+   "id": "D86D5BD7AAF5C603A783FE8A6BF771A6_Mianjin II",
+   "mode": "ferry",
+   "lat": -27.445526123046875,
+   "lon": 153.08392333984375,
+   "ts": 1797710426,
+   "label": "Mianjin II",
+   "tripKey": "37622156-BCC 26_27-42971@20261220",
+   "status": "STOPPED_AT",
+   "stopId": "318002"
+  }
+ ],
+ "track": [
+  {
+   "t": "06:02:02",
+   "riverside_f1": [
+    [
+     "Northshore Hamilton",
+     "06:38:00",
+     "06:26:37",
+     "Kurilpa II"
+    ],
+    [
+     "UQ St Lucia",
+     "06:45:00",
+     "06:34:20",
+     "Mianjin II"
+    ]
+   ],
+   "f1_vessels": [
+    [
+     "Kurilpa II",
+     "STOPPED_AT",
+     "319665",
+     "06:00:55"
+    ],
+    [
+     "Mianjin II",
+     "STOPPED_AT",
+     "318002",
+     "06:00:56"
+    ]
+   ]
+  },
+  {
+   "t": "06:05:12",
+   "riverside_f1": [
+    [
+     "Northshore Hamilton",
+     "06:38:00",
+     "06:26:37",
+     "Kurilpa II"
+    ],
+    [
+     "UQ St Lucia",
+     "06:45:00",
+     "06:35:09",
+     "Mianjin II"
+    ]
+   ],
+   "f1_vessels": [
+    [
+     "Kurilpa II",
+     "STOPPED_AT",
+     "317574",
+     "06:04:11"
+    ],
+    [
+     "Mianjin II",
+     "IN_TRANSIT_TO",
+     "319743",
+     "06:04:08"
+    ]
+   ]
+  },
+  {
+   "t": "06:08:13",
+   "riverside_f1": [
+    [
+     "Northshore Hamilton",
+     "06:38:00",
+     "06:26:20",
+     "Kurilpa II"
+    ],
+    [
+     "UQ St Lucia",
+     "06:45:00",
+     "06:35:45",
+     "Mianjin II"
+    ]
+   ],
+   "f1_vessels": [
+    [
+     "Kurilpa II",
+     "STOPPED_AT",
+     "317572",
+     "06:07:28"
+    ],
+    [
+     "Mianjin II",
+     "STOPPED_AT",
+     "319743",
+     "06:07:27"
+    ]
+   ]
+  }
+ ],
+ "patterns": {
+  "37622103-BCC 26_27-42971@20261220": [
+   [
+    1,
+    "319665",
+    1797710400
+   ],
+   [
+    2,
+    "317574",
+    1797710700
+   ],
+   [
+    3,
+    "317572",
+    1797710880
+   ],
+   [
+    4,
+    "317571",
+    1797711120
+   ],
+   [
+    5,
+    "317593",
+    1797711660
+   ],
+   [
+    6,
+    "321666",
+    1797711900
+   ],
+   [
+    7,
+    "319637",
+    1797712140
+   ],
+   [
+    8,
+    "317590",
+    1797712680
+   ],
+   [
+    9,
+    "321208",
+    1797712980
+   ],
+   [
+    10,
+    "317589",
+    1797713400
+   ],
+   [
+    11,
+    "317582",
+    1797713580
+   ],
+   [
+    12,
+    "317588",
+    1797713820
+   ],
+   [
+    13,
+    "317583",
+    1797714120
+   ],
+   [
+    14,
+    "317584",
+    1797714360
+   ],
+   [
+    15,
+    "317587",
+    1797714600
+   ],
+   [
+    16,
+    "319743",
+    1797714960
+   ],
+   [
+    17,
+    "307147",
+    1797715140
+   ],
+   [
+    18,
+    "318002",
+    1797715380
+   ]
+  ],
+  "37622156-BCC 26_27-42971@20261220": [
+   [
+    1,
+    "318002",
+    1797710400
+   ],
+   [
+    2,
+    "319743",
+    1797710760
+   ],
+   [
+    3,
+    "317587",
+    1797711180
+   ],
+   [
+    4,
+    "317584",
+    1797711420
+   ],
+   [
+    5,
+    "317583",
+    1797711780
+   ],
+   [
+    6,
+    "317588",
+    1797712020
+   ],
+   [
+    7,
+    "317582",
+    1797712260
+   ],
+   [
+    8,
+    "317589",
+    1797712440
+   ],
+   [
+    9,
+    "321208",
+    1797712800
+   ],
+   [
+    10,
+    "317590",
+    1797713100
+   ],
+   [
+    11,
+    "319637",
+    1797713640
+   ],
+   [
+    12,
+    "321666",
+    1797713880
+   ],
+   [
+    13,
+    "317593",
+    1797714120
+   ],
+   [
+    14,
+    "319586",
+    1797714480
+   ],
+   [
+    15,
+    "317571",
+    1797714720
+   ],
+   [
+    16,
+    "317572",
+    1797714960
+   ],
+   [
+    17,
+    "317574",
+    1797715140
+   ],
+   [
+    18,
+    "319665",
+    1797715380
+   ]
+  ]
+ },
+ "terminals": {
+  "307147": [
+   -27.443253,
+   153.063814,
+   "Apollo Road ferry terminal"
+  ],
+  "317571": [
+   -27.483199,
+   152.996899,
+   "Regatta ferry terminal"
+  ],
+  "317572": [
+   -27.492284,
+   153.002217,
+   "Guyatt Park ferry terminal"
+  ],
+  "317574": [
+   -27.490234,
+   153.003328,
+   "West End ferry terminal"
+  ],
+  "317578": [
+   -27.481937,
+   153.028832,
+   "Maritime Museum ferry terminal"
+  ],
+  "317580": [
+   -27.465638,
+   153.033444,
+   "Holman Street ferry terminal"
+  ],
+  "317581": [
+   -27.472428,
+   153.039214,
+   "Dockside ferry terminal"
+  ],
+  "317582": [
+   -27.477332,
+   153.043527,
+   "Mowbray Park ferry terminal"
+  ],
+  "317583": [
+   -27.461179,
+   153.053132,
+   "Hawthorne ferry terminal"
+  ],
+  "317584": [
+   -27.450432,
+   153.052222,
+   "Bulimba ferry terminal"
+  ],
+  "317587": [
+   -27.451838,
+   153.049421,
+   "Teneriffe ferry terminal"
+  ],
+  "317588": [
+   -27.471669,
+   153.052479,
+   "New Farm Park ferry terminal"
+  ],
+  "317589": [
+   -27.474811,
+   153.042216,
+   "Sydney Street ferry terminal"
+  ],
+  "317590": [
+   -27.466871,
+   153.031315,
+   "Riverside ferry terminal"
+  ],
+  "317593": [
+   -27.472707,
+   153.022477,
+   "North Quay ferry terminal"
+  ],
+  "318002": [
+   -27.445456,
+   153.083784,
+   "Northshore Hamilton ferry terminal"
+  ],
+  "318695": [
+   -27.575127,
+   153.332303,
+   "Coochiemudlo Island ferry terminal"
+  ],
+  "318966": [
+   -27.581799,
+   153.31903,
+   "Victoria Point Jetty ferry terminal"
+  ],
+  "319586": [
+   -27.473584,
+   153.005633,
+   "Milton ferry terminal"
+  ],
+  "319637": [
+   -27.478495,
+   153.026226,
+   "QUT Gardens Point ferry terminal"
+  ],
+  "319665": [
+   -27.496777,
+   153.019549,
+   "UQ St Lucia ferry terminal"
+  ],
+  "319743": [
+   -27.440237,
+   153.064097,
+   "Bretts Wharf ferry terminal"
+  ],
+  "321208": [
+   -27.463126,
+   153.03765,
+   "Howard Smith Wharves ferry terminal"
+  ],
+  "321666": [
+   -27.475897,
+   153.022276,
+   "South Bank ferry terminal"
+  ]
+ }
+}

@@ -14,14 +14,24 @@
  *    row leaves the board at its timetable time like any departed trip (39404298 in the 7 Dec evidence). The vessel
  *    has been seen past it, so that is not an uncancelled-trip drop; capped rows without that proof are kept as
  *    'unknown' instead (mergeDepartures, Departure.keepUntil).
- * 2. No early times before departure. Before the trip's scheduled departure from its first stop, no stop shows an
- *    estimate earlier than its timetable: vessels hold at the origin until the timetabled departure, so propagated
- *    earliness is impossible. Late estimates stay as they are.
+ * 2. No early times (BNE-3, 20 Dec 2026 evidence). The feed states or propagates a negative delay for a vessel that
+ *    has not left its first terminal (Kurilpa II and Mianjin II, STOPPED_AT at 06:01, shown 12-13 min early at
+ *    Riverside) and for vessels on time a few stops back. A vessel cannot be early at a stop it is not about to
+ *    reach, so earliness is bounded:
+ *    a. A vessel decisively at the trip's first terminal by GPS, or a clock before its scheduled departure from that
+ *       terminal: no stop shows an estimate earlier than its timetable.
+ *    b. Otherwise an estimate more than FERRY_EARLY_TOLERANCE_S early at a stop is kept only when GPS puts the vessel
+ *       at the stop before it or at it. Every other stop is floored at its timetable minus the tolerance, whether the
+ *       feed stated the estimate there or it propagated from an upstream update (the floor inserts an explicit update
+ *       where a propagated delay would otherwise carry earliness past the window).
+ *    Late estimates stay as they are, and so do estimates the 20-minute cap already rejects (they show the timetable,
+ *    never an estimate, and flooring would promote them to live).
  *
  * The third guard, the 20-minute cap (FERRY_MAX_DELAY_S), is applied where estimates are read (predictStop).
  */
 import type { RtStopUpdate, RtTrip, Vehicle } from '../contract/index.ts'
 import { haversine } from '../geo/index.ts'
+import { FERRY_MAX_DELAY_S } from './state.ts'
 
 /** A vessel position older than this (against the hub's clock) says nothing about where the vessel is now. */
 export const FERRY_GPS_MAX_AGE_S = 180
@@ -32,6 +42,11 @@ export const FERRY_GPS_RADIUS_M = 400
  * apart (Holman Street and Riverside), so a vessel between two of them decides nothing.
  */
 export const FERRY_GPS_AMBIGUITY = 2
+/**
+ * How far ahead of its timetable (seconds) a ferry estimate may show when GPS has not put the vessel at the stop or
+ * the one before it. The top of the 1-2 minute band a boat running a little ahead between two stops can honestly be.
+ */
+export const FERRY_EARLY_TOLERANCE_S = 120
 
 /** One stop of the trip's static pattern, times in epoch seconds. */
 export interface PatternStop {
@@ -120,6 +135,69 @@ export function passedBefore(
 }
 
 /**
+ * Floor the early estimates of `updates` against `pattern`: an offset below -tolS becomes -tolS, except at a stop
+ * `keep` names (the vessel is there or at the stop before) and, when `exemptCapped`, an offset the 20-minute cap
+ * already rejects. Explicit updates are floored field by field. A stop with no update of its own that would show
+ * a propagated early delay gets an explicit update at the floor, which then governs the stops after it. Returns
+ * `updates` itself when nothing needed lowering.
+ */
+function floorEarly(
+  updates: readonly RtStopUpdate[],
+  pattern: readonly PatternStop[],
+  tolS: number,
+  keep: (seq: number) => boolean,
+  exemptCapped: boolean,
+): readonly RtStopUpdate[] {
+  const lift = (seq: number, off: number): number =>
+    off < -tolS && !keep(seq) && !(exemptCapped && off < -FERRY_MAX_DELAY_S) ? -tolS : off
+  const bySeq = new Map(updates.map((u) => [u.seq, u]))
+  const out: RtStopUpdate[] = []
+  let changed = false
+  let governing: RtStopUpdate | undefined
+  for (const s of pattern) {
+    const u = bySeq.get(s.seq)
+    if (u) {
+      bySeq.delete(s.seq)
+      if (u.rel === 'SCHEDULED') {
+        const c = { ...u }
+        if (c.arr != null) c.arr = s.arr + lift(s.seq, c.arr - s.arr)
+        if (c.arrDelay != null) c.arrDelay = lift(s.seq, c.arrDelay)
+        if (c.dep != null) c.dep = s.dep + lift(s.seq, c.dep - s.dep)
+        if (c.depDelay != null) c.depDelay = lift(s.seq, c.depDelay)
+        if (c.arr !== u.arr || c.arrDelay !== u.arrDelay || c.dep !== u.dep || c.depDelay !== u.depDelay) {
+          changed = true
+          out.push(c)
+          governing = c
+          continue
+        }
+      }
+      out.push(u)
+      if (u.rel !== 'SKIPPED') governing = u
+      continue
+    }
+    // No update of its own: predictStop propagates the governing update's departure delay (else its arrival delay).
+    if (governing?.rel !== 'SCHEDULED') continue
+    const delay = governing.depDelay ?? governing.arrDelay
+    if (delay == null) continue
+    const lifted = lift(s.seq, delay)
+    if (lifted === delay) continue
+    const floor: RtStopUpdate = {
+      seq: s.seq,
+      stopId: s.stopId,
+      rel: 'SCHEDULED',
+      arrDelay: lifted,
+      depDelay: lifted,
+    }
+    changed = true
+    out.push(floor)
+    governing = floor
+  }
+  if (!changed) return updates
+  // An update for a sequence the pattern lacks is carried over untouched.
+  return [...out, ...bySeq.values()].sort((a, b) => a.seq - b.seq)
+}
+
+/**
  * Apply the passed-stop and no-early guards to one matched ferry trip. Returns the record unchanged (same object)
  * when neither applies. `pattern` is the trip's static stops in stop_sequence order; `tripless` as in vesselsFor.
  */
@@ -136,32 +214,29 @@ export function guardFerryTrip(
   const origin = pattern[0] as PatternStop
 
   const reached = passedBefore(pattern, vesselsFor(trip, vehicles, tripless), coords, nowS)
+  let updates: readonly RtStopUpdate[] = trip.updates
   if (reached != null && reached > origin.seq) {
     // Every stop before `reached` shows the timetable: a NO_DATA update stops both its own estimate and any upstream
     // delay propagating into it. A SKIPPED stop is still not stopping there.
     const skipped = new Set(trip.updates.filter((u) => u.rel === 'SKIPPED').map((u) => u.seq))
-    const updates: RtStopUpdate[] = trip.updates.filter((u) => u.seq >= reached || u.rel === 'SKIPPED')
+    const kept: RtStopUpdate[] = trip.updates.filter((u) => u.seq >= reached || u.rel === 'SKIPPED')
     for (const s of pattern)
-      if (s.seq < reached && !skipped.has(s.seq)) updates.push({ seq: s.seq, rel: 'NO_DATA' })
-    updates.sort((a, b) => a.seq - b.seq)
-    return { ...trip, updates }
+      if (s.seq < reached && !skipped.has(s.seq)) kept.push({ seq: s.seq, rel: 'NO_DATA' })
+    kept.sort((a, b) => a.seq - b.seq)
+    updates = kept
   }
 
-  if (nowS >= origin.dep) return trip
-  // Not yet departed from its first stop: clamp early estimates to the timetable.
-  const bySeq = new Map(pattern.map((s) => [s.seq, s]))
-  let changed = false
-  const updates = trip.updates.map((u) => {
-    const s = bySeq.get(u.seq)
-    if (!s || u.rel !== 'SCHEDULED') return u
-    const c = { ...u }
-    if (c.arr != null && c.arr < s.arr) c.arr = s.arr
-    if (c.arrDelay != null && c.arrDelay < 0) c.arrDelay = 0
-    if (c.dep != null && c.dep < s.dep) c.dep = s.dep
-    if (c.depDelay != null && c.depDelay < 0) c.depDelay = 0
-    if (c.arr === u.arr && c.arrDelay === u.arrDelay && c.dep === u.dep && c.depDelay === u.depDelay) return u
-    changed = true
-    return c
-  })
-  return changed ? { ...trip, updates } : trip
+  // At the first terminal (by GPS), or before the timetabled departure from it with no GPS saying otherwise: the
+  // vessel is not early anywhere. Elsewhere: early only where GPS has it at the stop or the one before.
+  const atOrigin = reached === origin.seq || (reached == null && nowS < origin.dep)
+  const floored = atOrigin
+    ? floorEarly(updates, pattern, 0, () => false, false)
+    : floorEarly(
+        updates,
+        pattern,
+        FERRY_EARLY_TOLERANCE_S,
+        (seq) => reached != null && reached >= seq - 1,
+        true,
+      )
+  return floored === trip.updates ? trip : { ...trip, updates: [...floored] }
 }
