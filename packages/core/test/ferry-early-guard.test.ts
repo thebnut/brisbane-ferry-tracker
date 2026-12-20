@@ -302,3 +302,63 @@ describe('what the floor leaves exactly as the feed gave it', () => {
     expect(shown(guard(t, p, [other]), p, 8).estDep).toBe(sched(8) - TOL)
   })
 })
+
+describe('updates on sequences the pattern lacks govern as predictStop reads them', () => {
+  const full = patternOf(KURILPA)
+  // A synthetic three-stop pattern, as the reviewer reproduced it: arr = dep = 10000 + seq * 300.
+  const tiny: PatternStop[] = [1, 2, 3].map((seq) => ({
+    seq,
+    stopId: `S${seq}`,
+    arr: 10_000 + seq * 300,
+    dep: 10_000 + seq * 300,
+  }))
+  const tinyTrip = (updates: RtStopUpdate[]) => trip(KURILPA, updates)
+  const seq0: RtStopUpdate = { seq: 0, rel: 'SCHEDULED', depDelay: -600 }
+
+  it('an update before the first stop that is early is floored after departure (nowS 12000)', () => {
+    const t = tinyTrip([seq0])
+    expect(shown(t, tiny, 3).estDep).toBe(10_300 + 600 - 600) // as the feed gave it: 10 min early
+    const g = guard(t, tiny, [], 12_000)
+    expect(shown(g, tiny, 3)).toMatchObject({ status: 'live', estDep: 10_900 - TOL })
+    for (const s of tiny) expect(shown(g, tiny, s.seq).estDep).toBe(s.dep - TOL)
+  })
+  it('and to the timetable before the first stop departs (nowS 10000)', () => {
+    const g = guard(tinyTrip([seq0]), tiny, [], 10_000)
+    for (const s of tiny) expect(shown(g, tiny, s.seq).estDep).toBe(s.dep)
+  })
+  it('and to the timetable for a boat at its first terminal, whatever the clock says', () => {
+    const t = trip(KURILPA, [seq0])
+    const g = guard(t, full, [vessel(KURILPA)])
+    for (const s of full) expect(shown(g, full, s.seq).estDep).toBe(s.dep)
+  })
+  it('a late update before the first stop is left alone (same object)', () => {
+    const t = tinyTrip([{ seq: 0, rel: 'SCHEDULED', depDelay: 300 }])
+    expect(guard(t, tiny, [], 12_000)).toBe(t)
+  })
+  it('an early update between two pattern stops governs the next stop, which is floored', () => {
+    // Pattern 1, 2, 4, 5 with an update at 3 (a stop the pattern lacks): predictStop reads it for stops 4 and 5.
+    const sparse = full.filter((s) => s.seq !== 3)
+    const t = trip(KURILPA, [{ seq: 3, rel: 'SCHEDULED', depDelay: -600 }])
+    expect(shown(t, sparse, 4).estDep).toBe((sparse[2] as PatternStop).dep - 600)
+    const g = guard(t, sparse, [], NOW)
+    for (const s of sparse.filter((x) => x.seq >= 4)) expect(shown(g, sparse, s.seq).estDep).toBe(s.dep - TOL)
+  })
+  it('NO_DATA on a sequence the pattern lacks still ends propagation: no estimate is made where there was none', () => {
+    const sparse = full.filter((s) => s.seq !== 3) // sequences 1, 2, 4, 5, ...
+    const t = trip(KURILPA, [stated(2, -600), { seq: 3, rel: 'NO_DATA' }])
+    const at2 = parkedAt(KURILPA, '317574') // the stop of sequence 2
+    expect(shown(t, sparse, 4)).toMatchObject({ status: 'scheduled', estDep: null }) // as the feed gave it
+    const g = guard(t, sparse, [at2])
+    for (const s of sparse.filter((x) => x.seq >= 4))
+      expect(shown(g, sparse, s.seq)).toMatchObject({ status: 'scheduled', estDep: null })
+    expect(g.updates.some((u) => u.seq >= 4)).toBe(false)
+    // The stop the boat is at keeps its earliness (the window), so only the guard's own insert is in question.
+    expect(shown(g, sparse, 2).estDep).toBe((sparse[1] as PatternStop).dep - 600)
+  })
+  it('a SKIPPED update between stops stays transparent: the delay before it still propagates and is floored', () => {
+    const sparse = full.filter((s) => s.seq !== 3)
+    const t = trip(KURILPA, [stated(2, -600), { seq: 3, rel: 'SKIPPED' }])
+    const g = guard(t, sparse, [], NOW)
+    for (const s of sparse.filter((x) => x.seq >= 2)) expect(shown(g, sparse, s.seq).estDep).toBe(s.dep - TOL)
+  })
+})

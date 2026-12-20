@@ -138,7 +138,10 @@ export function passedBefore(
  * Floor the early estimates of `updates` against `pattern`: an offset below -tolS becomes -tolS, except at a stop
  * `keep` names (the vessel is there or at the stop before) and, when `exemptCapped`, an offset the 20-minute cap
  * already rejects. Explicit updates are floored field by field. A stop with no update of its own that would show
- * a propagated early delay gets an explicit update at the floor, which then governs the stops after it. Returns
+ * a propagated early delay gets an explicit update at the floor, which then governs the stops after it. The update
+ * that governs a stop is found as predictStop finds it, among all the trip's updates and not only those on the
+ * pattern, so an update between stops (or before the first) is floored where it lands and a NO_DATA update ends
+ * propagation wherever it sits: the floor never makes an estimate where predictStop would have shown none. Returns
  * `updates` itself when nothing needed lowering.
  */
 function floorEarly(
@@ -150,31 +153,39 @@ function floorEarly(
 ): readonly RtStopUpdate[] {
   const lift = (seq: number, off: number): number =>
     off < -tolS && !keep(seq) && !(exemptCapped && off < -FERRY_MAX_DELAY_S) ? -tolS : off
-  const bySeq = new Map(updates.map((u) => [u.seq, u]))
+  // One walk over the pattern in order, taking every update the trip carries on the way, so `governing` is what
+  // predictStop's governingUpdate finds for the stop: the last non-SKIPPED update at or before it, whether or not
+  // its sequence is on the pattern. A NO_DATA update governs too, and so ends propagation wherever it sits.
+  const sorted = [...updates].sort((a, b) => a.seq - b.seq)
   const out: RtStopUpdate[] = []
   let changed = false
   let governing: RtStopUpdate | undefined
+  let next = 0
   for (const s of pattern) {
-    const u = bySeq.get(s.seq)
-    if (u) {
-      bySeq.delete(s.seq)
-      if (u.rel === 'SCHEDULED') {
-        const c = { ...u }
-        if (c.arr != null) c.arr = s.arr + lift(s.seq, c.arr - s.arr)
-        if (c.arrDelay != null) c.arrDelay = lift(s.seq, c.arrDelay)
-        if (c.dep != null) c.dep = s.dep + lift(s.seq, c.dep - s.dep)
-        if (c.depDelay != null) c.depDelay = lift(s.seq, c.depDelay)
-        if (c.arr !== u.arr || c.arrDelay !== u.arrDelay || c.dep !== u.dep || c.depDelay !== u.depDelay) {
-          changed = true
-          out.push(c)
-          governing = c
-          continue
+    let explicit = false
+    while (next < sorted.length && (sorted[next] as RtStopUpdate).seq <= s.seq) {
+      const u = sorted[next++] as RtStopUpdate
+      let kept = u
+      // An update on a stop of the pattern is floored in place. One between stops is never read for itself, only
+      // through what it propagates, so it is left as the feed gave it and floored where it lands.
+      if (u.seq === s.seq) {
+        explicit = true
+        if (u.rel === 'SCHEDULED') {
+          const c = { ...u }
+          if (c.arr != null) c.arr = s.arr + lift(s.seq, c.arr - s.arr)
+          if (c.arrDelay != null) c.arrDelay = lift(s.seq, c.arrDelay)
+          if (c.dep != null) c.dep = s.dep + lift(s.seq, c.dep - s.dep)
+          if (c.depDelay != null) c.depDelay = lift(s.seq, c.depDelay)
+          if (c.arr !== u.arr || c.arrDelay !== u.arrDelay || c.dep !== u.dep || c.depDelay !== u.depDelay) {
+            changed = true
+            kept = c
+          }
         }
       }
-      out.push(u)
-      if (u.rel !== 'SKIPPED') governing = u
-      continue
+      out.push(kept)
+      if (kept.rel !== 'SKIPPED') governing = kept
     }
+    if (explicit) continue
     // No update of its own: predictStop propagates the governing update's departure delay (else its arrival delay).
     if (governing?.rel !== 'SCHEDULED') continue
     const delay = governing.depDelay ?? governing.arrDelay
@@ -193,8 +204,8 @@ function floorEarly(
     governing = floor
   }
   if (!changed) return updates
-  // An update for a sequence the pattern lacks is carried over untouched.
-  return [...out, ...bySeq.values()].sort((a, b) => a.seq - b.seq)
+  // Updates past the last stop of the pattern govern nothing on it and are carried over untouched.
+  return [...out, ...sorted.slice(next)]
 }
 
 /**
