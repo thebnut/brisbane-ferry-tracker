@@ -24,8 +24,9 @@
  *       at the stop before it or at it. Every other stop is floored at its timetable minus the tolerance, whether the
  *       feed stated the estimate there or it propagated from an upstream update (the floor inserts an explicit update
  *       where a propagated delay would otherwise carry earliness past the window).
- *    Late estimates stay as they are, and so do estimates the 20-minute cap already rejects (they show the timetable,
- *    never an estimate, and flooring would promote them to live).
+ *    Late estimates stay as they are. Under (b) so do early estimates the 20-minute cap already rejects (they show the
+ *    timetable, never an estimate, and flooring would promote them to live). Under (a) such an estimate is raised to
+ *    the timetable and shows as live, on time.
  *
  * The third guard, the 20-minute cap (FERRY_MAX_DELAY_S), is applied where estimates are read (predictStop).
  */
@@ -141,8 +142,10 @@ export function passedBefore(
  * a propagated early delay gets an explicit update at the floor, which then governs the stops after it. The update
  * that governs a stop is found as predictStop finds it, among all the trip's updates and not only those on the
  * pattern, so an update between stops (or before the first) is floored where it lands and a NO_DATA update ends
- * propagation wherever it sits: the floor never makes an estimate where predictStop would have shown none. Returns
- * `updates` itself when nothing needed lowering.
+ * propagation wherever it sits, so the floor never makes an estimate across a NO_DATA update or where no SCHEDULED
+ * update with a delay governs. With tolS 0 (the vessel is at its first terminal, or has not yet left it) an early
+ * estimate the cap rejects is raised to the timetable, so it then shows as live and on time. Returns `updates`
+ * itself when nothing needed lowering.
  */
 function floorEarly(
   updates: readonly RtStopUpdate[],
