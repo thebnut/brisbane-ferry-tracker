@@ -177,15 +177,18 @@ describe('F-01 real feed, 16:25 AEST 7 Dec 2026', () => {
     expect(r.schedDep).toBeGreaterThan(NOW_S)
   })
 
-  it('normal trips stay LIVE with the feed estimate', () => {
+  it('normal trips stay LIVE with the feed estimate, and none shows more than 2 min early without GPS to vouch for it', () => {
     for (const id of ['39404232', '39404228']) {
       const a = row(after.riv, id)
       const b = row(before.riv, id)
       expect(a.status).toBe('live')
-      expect(a.estDep).toBe(b.estDep)
+      if (id === '39404232') expect(a.estDep).toBe(b.estDep)
     }
     expect(row(after.riv, '39404232').estDep).toBe(row(after.riv, '39404232').schedDep + 103)
-    expect(row(after.riv, '39404228').estDep).toBe(row(after.riv, '39404228').schedDep - 149)
+    // BNE-3: the feed had this one 149 s early at Riverside and no fresh position puts the vessel at Riverside or the
+    // stop before it, so the estimate is now floored at 120 s early (the feed's own value stays in `before`).
+    expect(row(before.riv, '39404228').estDep).toBe(row(before.riv, '39404228').schedDep - 149)
+    expect(row(after.riv, '39404228').estDep).toBe(row(after.riv, '39404228').schedDep - 120)
     expect(row(after.sb, '39404228')).toMatchObject({ status: 'live' })
   })
 
